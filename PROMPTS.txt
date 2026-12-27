@@ -1,0 +1,37 @@
+大肥鱼桌宠 · 动作素材
+内置图像生成工具 image_gen。三个请求均指定 transparent_background=true。
+moods.png 使用用户提供的三视图。steps.png 和 extras.png 同时参考三视图与 moods.png。
+运行时从三张图集中取出动作画面，过滤背景的微弱透明度杂点，加入眨眼、摆尾、重心移动与互动特效。
+
+01   moods.png
+Use case: identity-preserve. Artwork asset for a small animated desktop pet. Input image 1 is the exact character reference. Draw a clean professional game animation sprite sheet with SIX completely separate full-body poses of this SAME adorable chibi blue whale maid, in an exact 3 column x 2 row grid, on a truly transparent background. Wide landscape format, aspect 3:2. Each of the six equal square cells must contain exactly ONE isolated whole figure, centered in cell with generous clear transparent padding on all sides. No borders, labels, chart, dots, speech bubbles, letters, floating effects, scenery or ground shadows. Strongly match her reference illustration including soft blue highlights and rich navy-blue fine ink linework, blue gradient curls, white scalloped maid headdress and blue bow, two dark fin ears with pale undersides, single curved ahoge, deep blue soft forked whale tail curving up behind her toward viewer-right, white apron with tiny blue whale, navy frilly dress, socks and rounded shoes. Keep the same very large head to tiny body proportions and same face, hair and outfit in every cell, highly readable expressions. Do not put anything outside each cell. 
+Top left: full body front, joyful closed smiling crescent eyes, pink cheeks, both tiny hands touching her cheeks as if enjoying a head pat, feet together.
+Top middle: full body front, one big blue eye open one eye winking happily, a hand beside her face waving hello, bent knee.
+Top right: full body front, puffed cheeks, grumpy eyebrows, adorable pout, arms crossed, body slightly turned away.
+Bottom left: full body front, both arms raised high in delighted surprise, big sparkling wide-open blue eyes, small O mouth, both feet in air jumping for joy.
+Bottom middle: full body front, happy closed crescent eyes, holding a small plump cute blue whale plush to her chest with both arms, seated.
+Bottom right: curled up sleeping on her side wrapped around a soft blue pillow with eyes peacefully closed, tail curled close to her, head on the left and feet on the right. Full figure contained in this last cell. Fluffy, sweet. 
+Keep colors opaque inside figures including white frills, hair, faces and highlights. Only the empty outer background should be fully transparent. No other objects.
+
+02   steps.png
+Use case: identity-preserve. Create a production game sprite sheet of the SAME chibi blue whale maid. Input 1 is the character design to match, input 2 is a supporting example of the finished coloring, drawing style, scale and 3 column x 2 row equal spacing. This is a NEW sheet of six full-body animation frames of this same character. Wide 3:2 canvas. A strict invisible grid of 3 equal columns by 2 equal rows on a completely transparent backdrop. Each of six 512x512 square cells must contain just ONE large complete centered character, nearly filling the cell, with the full hair tuft, tail and both shoes contained, never cropped. Keep the frames consistent in proportions, head size, scale, dress, hairstyle, whale tail shape and palette as these are animation cels. 
+TOP ROW, left to right: 
+1. FRONT view: exact neutral front view of image 1, looking straight ahead at viewer, standing with hands relaxed slightly out toward the sides, big round sparkling blue eyes open, happy tiny open smiling mouth. This is the main idle pose. 
+2. Same exact front view in same position, only difference both eyes closed in relaxed curved eyelids and a tiny closed smile, arms in same position. 
+3. BACK view as the reference shows from behind, both feet together standing up with white bow tied at back, whale tail on left. 
+BOTTOM ROW: THREE MATCHED WALK CYCLE FRAMES. In each of the three show the same full side profile, nose pointing LEFT, one eye visible, tail sweeping up behind the dress on the right, same head height. 
+4. Left cell: Strict side view looking left. Mid-step, feet far apart, near shoe thrust out in FRONT toward viewer-left, far shoe kicked back, near arm to back. 
+5. Middle cell: Strict side view looking left. Feet passing, one shoe directly under body on floor, other shoe lifted, arm down. 
+6. Right cell: Strict side view looking left. Opposite mid-step: near leg behind her raised at the heel, far leg planted in front, near arm swinging forward toward left. 
+All six have very large head and tiny body chibi proportions exactly like the design. Blue gradient long curls, white scalloped headband with one blue bow, two dark fin ears with pale undersides, curved single ahoge on top, deep blue soft forked whale tail curving up behind her toward viewer-right, white apron with tiny blue whale motif, navy-blue frilly dress, socks and glossy rounded shoes. Delicate navy outlines, bright sky blue highlights in hair tips, soft shading matching the second reference. No props, no effects, no shadows outside figures, no labels, no lines or boxes, no numbers, no text. Keep the inside of all six figures fully opaque and empty background transparent.
+
+03   extras.png
+Use case: identity-preserve. A third separate set of game sprite poses for this cute desktop companion. Image 1 is character reference. Image 2 is visual style and size guide for a NEW set of six different poses. Animation sprite sheet of this exact chibi blue whale maid character. Six isolated full-body characters in a strict even grid 3 columns x 2 rows, landscape 3:2 aspect ratio. Each complete figure fits in its OWN square with 4% transparent padding, centered, no cropping or touching. Large head tiny body, identical hairstyle with marine blue to sky blue curls, ear fins, white frilled headband, blue bow, single lock curving at top, navy blue dress, white pinafore with tiny whale logo, soft forked blue whale tail on viewer-right, white socks and round navy shoes. Cute delicate linework, navy fine outlines, soft pastel anime rendering and highlights EXACTLY like image 2. Opaque characters on truly transparent background. 
+Top row, left cell: front standing, yawning sleepily with one tiny hand covering her round open mouth, heavy drooping eyelids. 
+Top row, center cell: front sitting on the ground, holding the same little blue pillow from image 2 in lap, head nodding down, eyes closed. 
+Top row, right cell: front standing, stretching sleepily with arms extended above her head and both hands touching, eyes squeezed shut after waking up. 
+Bottom row, left cell: front standing, eyes open looking up, shy blush, two hands clasped just below her chin, feet close together.
+Bottom row, center cell: front, happy energetic dancing pose leaning to viewer's left, right arm up outstretched, left arm out, one foot raised, skirt flares, both blue eyes open smiling, big happy open mouth.
+Bottom row, right cell: front, eyes closed smiling, making an adorable shallow curtsey bow holding both sides of her skirt, lowering head just slightly. 
+Every cell exactly one character occupying most of cell. Keep all parts of the head, hair tuft, tail and shoes inside each cell. No framing, no text, no grids or visible borders, no design sheet labels, no hats other than her maid headband, no effects or marks, no ground shadow.
+
