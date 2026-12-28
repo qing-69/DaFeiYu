@@ -36,9 +36,22 @@ namespace Nami
     {
         readonly Func<uint?> readIdle;
         double nextIdleCheck,sealOffset;
+        double automaticAfter;
         bool wakeTap;
         bool Resting {get{return action==Act.RestHug||action==Act.RestSleep||action==Act.RestSeal;}}
         bool StoneHeld {get{return action==Act.RestSeal&&Scene.Current.Action==Act.RestSeal&&Scene.Current.Phase>=SealTiming.Frozen;}}
+
+        // Only a pet interaction moves this deadline. Finishing an animation
+        // may reschedule a random action, but must not shorten the quiet time.
+        void RecordInteraction()
+        {
+            automaticAfter=Now+45;
+        }
+
+        bool AutoPaused(double now)
+        {
+            return pressed||dragging||panel!=null||now<automaticAfter;
+        }
 
         void CheckActivity(double now)
         {
@@ -55,7 +68,7 @@ namespace Nami
                 LeaveRest();
                 return;
             }
-            if(Resting)return;
+            if(Resting||AutoPaused(now))return;
             int choice=rng.Next(Settings.Claude?3:2);
             EnterRest(choice==0?Act.RestHug:choice==1?Act.RestSleep:Act.RestSeal);
         }

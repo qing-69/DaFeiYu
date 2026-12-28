@@ -14,11 +14,65 @@ namespace Nami {
             nextIdleCheck=0;
             Step();
         }
+        void InteractionTest() {
+            // Make both schedules overdue, even if the pet was just walking.
+            Settings.Wander=Settings.Motion=true;
+            Settings.IdleMinutes=5;
+            testAge=0;
+            double tap=Now;
+            pressed=true;pressedAt=new Point(Width/2,Unit*307);
+            FinishDrag(false);
+            Test(action==Act.Pat&&automaticAfter>=tap+45&&automaticAfter<=Now+45,
+                 "a tap starts 45 seconds of quiet time");
+            double deadline=automaticAfter;
+            nextWalk=0;Start-=3;Step();
+            Test(action==Act.Idle&&automaticAfter==deadline,"no walk on the last frame of a pat");
+            nextAuto=0;
+            Automatic(deadline-.001);
+            Test(action==Act.Idle,"walk blocked at 44.999 seconds");
+            Automatic(deadline);
+            Test(action==Act.Walk,"overdue walk allowed at 45 seconds");
+
+            // A second interaction 40 seconds later must reset the full window.
+            automaticAfter-=40;
+            double originalEnd=automaticAfter;
+            pressed=dragging=true;Begin(Act.Drag);
+            double drop=Now;
+            FinishDrag(false);
+            Test(action==Act.Drop&&automaticAfter>=drop+45&&automaticAfter<=Now+45,
+                 "releasing a drag restarts quiet time");
+            Settings.Wander=false;
+            Begin(Act.Idle);nextAuto=0;
+            Automatic(originalEnd);
+            Test(action==Act.Idle,"previous deadline is no longer valid");
+            Automatic(automaticAfter-.001);
+            Test(action==Act.Idle,"random action blocked at 44.999 seconds");
+            Automatic(automaticAfter);
+            Test(action!=Act.Idle&&action!=Act.Walk,"random actions resume at 45 seconds");
+
+            Begin(Act.Idle);
+            PollAt(300000);
+            Test(!Resting,"even a stale idle reading cannot interrupt an interaction");
+            automaticAfter=0;
+            PollAt(300000);
+            Test(Resting,"standby is still available after quiet time");
+            RecordInteraction();PollAt(0);
+            Test(!Resting,"quiet time never delays wake-up");
+            automaticAfter=0;
+        }
         void guiRestTest() {
             Test(SessionIdle.Read().HasValue,"Windows session input clock available");
             var id=Settings.Character;
+            ShowPanel();
+            automaticAfter=0;
+            PollAt(300000);
+            Test(!Resting,"a long-open menu blocks standby");
+            double closed=Now;
             ClosePanel();
-            Begin(Act.Walk);
+            Test(automaticAfter>=closed+45,"menu dismissal restarts quiet time");
+            Request(Act.Walk);
+            Test(action==Act.Walk,"manual walk remains available during quiet time");
+            automaticAfter-=300; // Advance the pet clock along with the simulated absence.
             PollAt(300000);
             Test(Resting,"rest interrupts walk in a live window");
             Test(Scene.Character==id&&(action==Act.RestHug||action==Act.RestSleep||
@@ -51,6 +105,7 @@ namespace Nami {
             Test(SessionIdle.Elapsed(0x80000010U,0x7ffffff0U)==32,"signed boundary");
             Test(SessionIdle.Elapsed(50,54)==0,"future tick");
             Test(SessionIdle.Elapsed(0x90001234U,0x90000000U)==4660,"negative TickCount");
+            InteractionTest();
             var folder=Path.Combine(directory,"config-"+pet);
             Directory.CreateDirectory(folder);
             string file=Path.Combine(folder,"settings.xml");

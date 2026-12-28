@@ -12,7 +12,7 @@ using Pt=System.Windows.Point;
 [assembly: AssemblyTitle("大肥鱼桌宠")]
 [assembly: AssemblyDescription("大肥鱼桌宠")]
 [assembly: AssemblyProduct("大肥鱼桌宠")]
-[assembly: AssemblyVersion("2.3.4.0")]
+[assembly: AssemblyVersion("2.3.5.0")]
 
 namespace Nami {
     static class Entry {
@@ -116,17 +116,24 @@ namespace Nami {
             MouseLeftButtonDown+=Down;
             MouseLeftButtonUp+=Up;
             MouseMove+=MovePet;
+            MouseLeave+=delegate {RecordInteraction();};
             LostMouseCapture+=delegate {if(pressed)FinishDrag(true);};
             MouseRightButtonUp+=delegate(object s,MouseButtonEventArgs e){
                 if(!pressed)ShowPanel(); e.Handled=true;
             };
             MouseWheel+=delegate(object s,MouseWheelEventArgs e){
+                RecordInteraction();
                 LeaveRest();
                 if(!pressed)ResizePet(Settings.Size+(e.Delta>0?1:-1));
                 e.Handled=true;
             };
             PreviewKeyDown+=delegate(object s,KeyEventArgs e){
-                if(e.Key==Key.Escape){ if(pressed)FinishDrag(true);else if(Resting)LeaveRest();else if(Sleeping)Begin(Act.Wake);else Begin(Act.Idle);}
+                if(e.Key!=Key.Escape)return;
+                RecordInteraction();
+                if(pressed)FinishDrag(true);
+                else if(Resting)LeaveRest();
+                else if(Sleeping)Begin(Act.Wake);
+                else Begin(Act.Idle);
             };
             SetDimensions();
             Left=0;Top=0;
@@ -187,6 +194,7 @@ namespace Nami {
         }
         internal void Reveal(bool call) {
             if(closing)return;
+            RecordInteraction();
             ClosePanel();
             if(!IsVisible)Show();
             if(call) {
@@ -205,6 +213,7 @@ namespace Nami {
         }
         internal void Quit(){ClosePanel(); Close();}
         internal void ChangeCharacter(CharacterId character) {
+            RecordInteraction();
             ClosePanel();
             if(!IsVisible)Reveal(false);
             LeaveRest();
@@ -218,6 +227,7 @@ namespace Nami {
             Step();
         }
         internal void Request(Act a) {
+            RecordInteraction();
             ClosePanel();
             if(!IsVisible)Reveal(false);
             if(a==Act.Walk)Walk();
@@ -248,7 +258,7 @@ namespace Nami {
                 if(action==Act.Nap&&sleepPause>=0)Start+=Now-sleepPause;
                 sleepPause=-1;
                 if(panel==menu)panel=null;
-                nextAuto=Now+8;
+                RecordInteraction();
             };
             menu.Show();menu.Activate();
         }
@@ -298,10 +308,10 @@ namespace Nami {
             Begin(Act.Walk);
             nextWalk=Now+walkTime+25+rng.NextDouble()*35;
         }
-        void Automatic() {
-            if(pressed||panel!=null||action!=Act.Idle||IsMouseOver)return;
-            if(Settings.Wander&&Now>=nextWalk){Walk();return;}
-            if(Settings.Motion&&Now>=nextAuto) {
+        void Automatic(double now) {
+            if(action!=Act.Idle||IsMouseOver||AutoPaused(now))return;
+            if(Settings.Wander&&now>=nextWalk){Walk();return;}
+            if(Settings.Motion&&now>=nextAuto) {
                 var options=new Act[]{Act.Peek,Act.Sway,MealOrBow,Act.Hug,Act.Sway,Act.Nap,Act.Twirl,Act.Greet};
                 Begin(options[rng.Next(options.Length)]);
                 Scene.Line="";
@@ -333,7 +343,7 @@ namespace Nami {
                 WalkAt(elapsed);
                 if(elapsed>=walkTime){Constrain(Here());Store();Begin(Act.Idle);}
             } else if(elapsed>=Motion.Duration(action,Settings.Claude)) Begin(Act.Idle);
-            Automatic();elapsed=Math.Max(0,(holdingNap?sleepPause:now)-Start);
+            Automatic(now);elapsed=Math.Max(0,(holdingNap?sleepPause:now)-Start);
             if(now>blinkEnd)ScheduleBlink();
             bool idle=action==Act.Idle;
             if(idle&&Settings.Motion) {
@@ -346,7 +356,7 @@ namespace Nami {
                 if(!IsMouseOver){hovered=false;hoverStart=0;}
                 else if(!hovered&&!pressed&&panel==null&&y<-34*Unit&&y>-206*Unit) {
                     if(hoverStart==0)hoverStart=now;
-                    else if(now-hoverStart>.76) {Begin(Act.Pat);elapsed=0;idle=false;}
+                    else if(now-hoverStart>.76) {RecordInteraction();Begin(Act.Pat);elapsed=0;idle=false;}
                 } else hoverStart=0;
             } else {Scene.LookX*=Math.Exp(-dt*8);Scene.LookY*=Math.Exp(-dt*8);
                 if(!Settings.Motion)Scene.LookX=Scene.LookY=0;}
@@ -387,7 +397,7 @@ namespace Nami {
             Mouse.Capture(Scene,CaptureMode.Element);e.Handled=true;
         }
         void MovePet(object sender,MouseEventArgs e) {
-            if(!pressed)return;
+            if(!pressed){RecordInteraction();return;}
             if(e.LeftButton!=MouseButtonState.Pressed){ FinishDrag(true);return;}
             var pt=Pointer();var delta=pt-down;
             if(!dragging&&delta.Length<5)return;
@@ -421,6 +431,7 @@ namespace Nami {
             return x>100?Act.Bow:Act.Hug;
         }
         void FinishDrag(bool cancel) {
+            RecordInteraction();
             pressed=false;
             if(Scene.IsMouseCaptured)Scene.ReleaseMouseCapture();
             if(dragging) {
