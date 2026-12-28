@@ -35,9 +35,10 @@ namespace Nami
     internal sealed partial class Pet
     {
         readonly Func<uint?> readIdle;
-        double nextIdleCheck;
+        double nextIdleCheck,sealOffset;
         bool wakeTap;
-        bool Resting {get{return action==Act.RestHug||action==Act.RestSleep;}}
+        bool Resting {get{return action==Act.RestHug||action==Act.RestSleep||action==Act.RestSeal;}}
+        bool StoneHeld {get{return action==Act.RestSeal&&Scene.Current.Action==Act.RestSeal&&Scene.Current.Phase>=SealTiming.Frozen;}}
 
         void CheckActivity(double now)
         {
@@ -55,7 +56,8 @@ namespace Nami
                 return;
             }
             if(Resting)return;
-            EnterRest(rng.Next(2)==0?Act.RestHug:Act.RestSleep);
+            int choice=rng.Next(Settings.Claude?3:2);
+            EnterRest(choice==0?Act.RestHug:choice==1?Act.RestSleep:Act.RestSeal);
         }
 
         void EnterRest(Act pose)
@@ -82,10 +84,15 @@ namespace Nami
             double age=Now-Start;
             // If an input arrives during the approach, ease straight back
             // instead of finishing a lie-down just to make her stand again.
-            Act exit=action==Act.RestSleep
-                ? (age>=1.52?Act.Wake:Act.Idle)
-                : (age>=.62?Act.ReleaseHug:Act.Idle);
+            Act exit;
+            if(action==Act.RestSeal)exit=age>=SealTiming.Rise?Act.ReleaseSeal:Act.Idle;
+            else if(action==Act.RestSleep)exit=age>=1.52?Act.Wake:Act.Idle;
+            else exit=age>=.62?Act.ReleaseHug:Act.Idle;
             Begin(exit);
+            if(exit==Act.ReleaseSeal) {
+                sealOffset=SealTiming.ReleaseOffset(age);
+                Start-=sealOffset;
+            }
             Scene.Line="";
             Scene.OpacityLine=0;
             hoverStart=0;

@@ -33,7 +33,7 @@ namespace Nami
             d.PushTransform(new RotateTransform(angle,x,y));Draw(d);d.Pop();
         }
     }
-    sealed class Puppet
+    sealed partial class Puppet
     {
         readonly Part head,antenna,ear,lockL,lockR,flow,tail,fin,blouse,skirt,leg,arm,palm,plush,back;
         readonly Face face;
@@ -62,6 +62,7 @@ namespace Nami
         }
         public Puppet(Atlas book) {
             face=new Face(book);
+            china=MakeBowl(book);
             head=new Part(book,0,"M120,66 L167,65 193,48 210,37 228,33 239,36 244,37 248,46 251,49 256,42 259,34 288,23 391,49 410,145 388,157 372,157 365,166 361,163 360,202 Q356,218 342,223 Q329,229 311,229 Q309,236 300,240 Q260,256 218,241 Q207,237 201,229 Q171,229 158,209 L151,189 147,187 147,152 140,152 114,133Z");
             antenna=new Part(book,0,"M140,0 L272,0 266,32 259,37 Q257,49 248,54 Q250,39 238,37 Q201,29 156,60 L139,55 Z");
             ear=new Part(book,0,"M72,171 L142,141 145,152 Q149,147 155,149 L153,194 153,201 142,205 137,214 101,212 75,201Z");
@@ -140,6 +141,7 @@ namespace Nami
             head.Draw(d);
             antenna.Rotate(d,252,44,r.Tuft);
             face.Draw(d,r.GazeX,r.GazeY,r.LidL,r.LidR,r.Happy,r.Pout,r.Wow,r.Mouth,r.Blush);
+            RiceGrain(d,r);
             d.Pop();d.Pop();
         }
         public void Draw(DrawingContext d,Rig r) {
@@ -154,15 +156,17 @@ namespace Nami
             d.PushTransform(new TranslateTransform(r.ChestX,r.BodyY)); 
             d.PushTransform(new RotateTransform(r.Lean,260,302));
             d.DrawGeometry(Navy,Edge,Body);
-            Limb(d,r.UpperL,r.ElbowL,r.HandL,false,false);
-            Limb(d,r.UpperR,r.ElbowR,r.HandR,true,false);
+            var bowl=Carry(r);
+            RiceArm(d,r,bowl,false,false);
+            RiceArm(d,r,bowl,true,false);
             blouse.Draw(d);
             d.Pop();d.Pop();
             Head(d,r);
             d.PushTransform(new TranslateTransform(r.ChestX,r.BodyY));
             d.PushTransform(new RotateTransform(r.Lean,260,302));
-            Limb(d,r.UpperL,r.ElbowL,r.HandL,false,true);
-            Limb(d,r.UpperR,r.ElbowR,r.HandR,true,true);
+            RiceArm(d,r,bowl,false,true);
+            RiceArm(d,r,bowl,true,true);
+            DrawRice(d,r,bowl);
             if(r.Bear>.006) {
                 d.PushTransform(new TranslateTransform(11,11-47*r.Bear+r.Snuggle));
                 d.PushTransform(new RotateTransform(r.HugRoll,245,333));

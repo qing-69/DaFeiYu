@@ -90,9 +90,11 @@ namespace Nami {
         static readonly Geometry Sea=Art.Shape("M-1,268 Q69,244 160,272 T347,268 Q453,236 525,269 L525,365 -1,365Z");
         static readonly Geometry Beach=Art.Shape("M-1,287 Q95,266 192,293 Q320,320 413,283 Q475,263 525,280 L525,365 -1,365Z");
         static readonly Geometry Shine=Art.Shape("M 0,-12 Q1,-1 9,0 Q1,1 0,12 Q-1,1 -9,0 Q-1,-1 0,-12Z");
-        static void DrawBackdrop(DrawingContext d) {
-            d.DrawRectangle(Sky,null,new Rect(0,0,520,360));
-            d.DrawGeometry(Water,null,Sea); d.DrawGeometry(Rim,null,Beach);
+        static void DrawBackdrop(DrawingContext d,double extraHeight=0,Brush shore=null) {
+            d.DrawRectangle(Sky,null,new Rect(0,0,520,360+extraHeight));
+            d.PushTransform(new TranslateTransform(0,extraHeight));
+            d.DrawGeometry(Water,null,Sea); d.DrawGeometry(shore??Rim,null,Beach);
+            d.Pop();
             double[] sx={73,444,121,408}; double[] sy={109,184,194,79};
             for(int j=0;j<4;j++) {
                 d.PushTransform(new TranslateTransform(sx[j],sy[j]));d.DrawGeometry(White,null,Shine);d.Pop();
@@ -126,6 +128,42 @@ namespace Nami {
                     var small=new TransformedBitmap(rt,new ScaleTransform(.5,.5));
                     if(i%21==0)Save(small,"demo"+i);
                     cap.AddFrame(small);
+                }
+            }
+        }
+        static void RenderRice() {
+            stage.Character=CharacterId.Fish;
+            const int width=520,height=460;
+            const double lead=.60;
+            double duration=Motion.Duration(Act.Rice);
+            int frames=(int)Math.Round((duration+2*lead)*25);
+            var cream=Art.Ink("#FFFCF3");
+            // Start between breaths and settle the hair springs before the loop.
+            const double startClock=16.44;
+            for(int i=-15;i<0;i++)
+                stage.Skeleton.Sample(Motion.Sample(Act.Idle,0,0,-1,0),startClock+.04*i,0,0,false);
+            using(var capture=new Capture("rice.gif",width,height,4)) {
+                for(int i=0;i<frames;i++) {
+                    double s=.04*i,t=s-lead;
+                    bool eating=t>=0&&t<duration;
+                    double blink=Motion.Blink(s-.23)+Motion.Blink(t-duration-.10);
+                    var pose=Motion.Sample(eating?Act.Rice:Act.Idle,eating?t:s,blink,-1,0);
+                    var v=new DrawingVisual();
+                    RenderOptions.SetBitmapScalingMode(v,BitmapScalingMode.Fant);
+                    using(var d=v.RenderOpen()) {
+                        d.PushTransform(new ScaleTransform(2,2));
+                        DrawBackdrop(d,height-360,cream);
+                        d.PushTransform(new TranslateTransform(width/2,430));
+                        d.PushTransform(new ScaleTransform(.73,.73));
+                        stage.Paint(d,0,0,pose,startClock+s,0,0,"",0,false);
+                        d.Pop();d.Pop();d.Pop();
+                    }
+                    var rt=new RenderTargetBitmap(width*2,height*2,96,96,PixelFormats.Pbgra32);
+                    rt.Render(v);
+                    var small=new TransformedBitmap(rt,new ScaleTransform(.5,.5));
+                    if(i==0||i==26||i==40||i==60||i==87||i==111||i==145||i==166||i==frames-1)
+                        Save(small,"demoRice"+i);
+                    capture.AddFrame(small);
                 }
             }
         }
@@ -183,11 +221,11 @@ namespace Nami {
         }
         // Render the pet itself through the same stage as the desktop window.
         // Only the backdrop and demonstration cursor are preview-only.
-        static void CatBackdrop(DrawingContext d) {
-            d.DrawRectangle(Art.Ink("#ECEBFF"),null,new Rect(0,0,480,400));
-            var mist=Art.Ink("#DCDFFE");
+        static void PetBackdrop(DrawingContext d,bool claude) {
+            d.DrawRectangle(Art.Ink(claude?"#FFF1DE":"#ECEBFF"),null,new Rect(0,0,480,400));
+            var mist=Art.Ink(claude?"#F6D4B3":"#DCDFFE");
             d.DrawGeometry(mist,null,Art.Shape("M0,289 Q73,264 165,302 T362,286 Q413,263 480,288 V400 H0Z"));
-            d.DrawGeometry(Art.Ink("#F9F8FF"),null,Art.Shape("M0,319 Q72,293 185,321 Q269,344 355,317 Q430,293 480,316 V400 H0Z"));
+            d.DrawGeometry(Art.Ink(claude?"#FFFCF6":"#F9F8FF"),null,Art.Shape("M0,319 Q72,293 185,321 Q269,344 355,317 Q430,293 480,316 V400 H0Z"));
             double[] xx={55,96,152,393,425,386,62,419},yy={129,86,62,83,146,209,239,269};
             for(int i=0;i<xx.Length;i++) {
                 d.PushTransform(new TranslateTransform(xx[i],yy[i]));
@@ -198,7 +236,7 @@ namespace Nami {
                 d.Pop();d.Pop();
             }
         }
-        static void CatCursor(DrawingContext d,double t,double x,double y) {
+        static void PetCursor(DrawingContext d,double t,double x,double y) {
             double a=Motion.Gate(t,-.67,-.42,.16,.43);
             if(a<.001)return;
             double arrive=Motion.Fade(t,-.65,-.02);
@@ -212,49 +250,86 @@ namespace Nami {
             d.DrawGeometry(Cobalt,Edge,CursorShape);
             d.Pop();d.Pop();
         }
-        static void RenderCat() {
-            stage.Cat=true;
-            using(var capture=new Capture("hajimi.gif",480,400,4)){
-                for(int i=0;i<480;i++) {
-                    double s=.04*i,t=s,alpha=0;
+        static void StandbyCaption(DrawingContext d,double elapsed,double returned) {
+            string text=elapsed<SealTiming.Frozen?"自动待机 · 抽到「封号」":
+                returned<0?"保持石化，等待键鼠输入":
+                returned<Motion.Duration(Act.ReleaseSeal)?"移动鼠标，解除石化":"恢复日常动作";
+            d.DrawRoundedRectangle(Brushes.White,null,new Rect(118,21,244,40),20,20);
+            CenterText(d,text,16,Cobalt,240,40);
+            if(returned>=0&&returned<1.5) {
+                double k=Ease(returned,0,.75);
+                d.PushOpacity(Motion.Gate(returned,0,.12,1.1,1.5));
+                d.PushTransform(new TranslateTransform(440-76*k,282-72*k));
+                d.DrawGeometry(Cobalt,Edge,CursorShape);d.Pop();d.Pop();
+            }
+        }
+        static void RenderCharacter(string demo) {
+            bool claude=demo!="cat",seal=demo=="seal",standby=demo=="idle-seal";
+            stage.Character=claude?CharacterId.Claude:CharacterId.Cat;
+            double end=claude?14.82:12.42;
+            int frames=standby?208:seal?166:claude?540:480;
+            using(var capture=new Capture(claude?demo+".gif":"hajimi.gif",480,400,4)){
+                for(int i=0;i<frames;i++) {
+                    double s=.04*i,t=s,alpha=0,elapsed=s-.8,returned=s-5.72;
                     Act a=Act.Idle;string label="";
-                    if(s<2.4){
-                        a=Act.Greet;label="嗨，我是哈基米！";alpha=Motion.Gate(t,0,.24,1.88,2.34);
+                    if(standby) {
+                        if(elapsed>=0&&returned<0){a=Act.RestSeal;t=elapsed;}
+                        else if(returned>=0&&returned<Motion.Duration(Act.ReleaseSeal)){a=Act.ReleaseSeal;t=returned;}
+                    } else if(seal) {
+                        if(s>=1&&s<1+Motion.Duration(Act.Poke,true)) {
+                            a=Act.Poke;t=s-1;label="欸？我被封号了？！";
+                            alpha=Motion.Limit(Math.Min(t/.14,(1.53-t)/.22),0,1);
+                        }
+                    } else if(s<2.4){
+                        a=Act.Greet;label=claude?"嗨，我是克劳德！":"嗨，我是哈基米！";alpha=Motion.Gate(t,0,.24,1.88,2.34);
                     } else if(s>=2.76&&s<9.36){
-                        a=Act.Hug;t=s-2.76;label="咔嚓！小鱼干真香～";alpha=Motion.Gate(t,.18,.42,2.77,3.14);
-                    } else if(s>=9.92&&s<12.42){
-                        a=Act.Poke;t=s-9.92;label="哈——！不许捏脸！";alpha=Motion.Gate(t,.1,.28,1.8,2.16);
-                    } else if(s>=12.86&&s<16.56) {
-                        a=Act.RestSleep;t=s-12.86;
-                    } else if(s>=16.56&&s<19.01) {
-                        a=Act.Wake;t=s-16.56;
+                        a=Act.Hug;t=s-2.76;label=claude?"一起看会儿书吧。":"咔嚓！小鱼干真香～";alpha=Motion.Gate(t,.18,.42,2.77,3.14);
+                    } else if(s>=9.92&&s<end){
+                        a=claude?Act.Bow:Act.Poke;t=s-9.92;label=claude?"茶泡好了，歇一会儿吧。":"哈——！不许捏脸！";alpha=Motion.Gate(t,.1,.28,1.8,2.16);
+                    } else if(s>=(end+.44)&&s<(end+4.14)) {
+                        a=Act.RestSleep;t=s-(end+.44);
+                    } else if(s>=(end+4.14)&&s<(end+6.59)) {
+                        a=Act.Wake;t=s-(end+4.14);
                     }
-                    var p=Motion.Sample(a,t,Motion.Blink(s-2.40)+Motion.Blink(s-7.35),-1,0);
+                    double blink=seal?Motion.Blink(s-.12)+Motion.Blink(s-6.03):Motion.Blink(s-2.40)+Motion.Blink(s-7.35);
+                    var p=Motion.Sample(a,t,blink,-1,0);
                     if(a==Act.Greet)p.Voice=alpha*Motion.Gate(t,0,.1,1.54,1.72);
                     var v=new DrawingVisual();RenderOptions.SetBitmapScalingMode(v,BitmapScalingMode.Fant);
                     using(var d=v.RenderOpen()) {
                         d.PushTransform(new ScaleTransform(2,2));
-                        CatBackdrop(d);
+                        PetBackdrop(d,claude);
                         d.PushTransform(new TranslateTransform(240,365));
                         d.PushTransform(new ScaleTransform(.532,.532));
                         stage.Paint(d,0,0,p,s,0,0,label,alpha,false);
                         d.Pop();d.Pop();
-                        CatCursor(d,s-2.76,246,299);
-                        CatCursor(d,s-9.92,267,226);
+                        if(standby)StandbyCaption(d,elapsed,returned);
+                        else if(seal)PetCursor(d,s-1,266,218);
+                        else {
+                            PetCursor(d,s-2.76,246,299);
+                            PetCursor(d,s-9.92,claude?305:267,claude?283:226);
+                        }
                         d.Pop();
                     }
                     var rt=new RenderTargetBitmap(960,800,96,96,PixelFormats.Pbgra32);
                     rt.Render(v);
                     var small=new TransformedBitmap(rt,new ScaleTransform(.5,.5));
-                    if(i==0||i==21||i==100||i==115||i==263||i==282||i==380||i==450)Save(small,"catPreview"+i);
+                    if(standby) {
+                        if(i==45||i==105||i==151||i==192)Save(small,"claudePreviewStandby"+i);
+                    } else if(seal) {
+                        if(i==31||i==49||i==80||i==113||i==128||i==154)Save(small,"claudePreviewSeal"+i);
+                    }
+                    else if(i==0||i==21||i==100||i==135||i==191||i==269||i==302||i==344||i==452||i==511)Save(small,(claude?"claudePreview":"catPreview")+i);
                     capture.AddFrame(small);
                 }
             }
         }
         [STAThread] static void Main(string[] args){
             atlas=new Atlas();stage=new Stage(atlas);
-            if(args.Length>0&&args[0]=="cat"){RenderCat();return;}
+            if(args.Length>0&&(args[0]=="cat"||args[0]=="claude"||args[0]=="seal"||args[0]=="idle-seal")){
+                RenderCharacter(args[0]);return;
+            }
             if(args.Length>0&&args[0]=="idle"){RenderStandby();return;}
+            if(args.Length>0&&args[0]=="rice"){RenderRice();return;}
             MakeIcon();
             if(args.Length==0) Render();
         }

@@ -71,11 +71,14 @@ namespace Nami {
             Cats[0]=View(original,0,531,0);
             Cats[1]=View(original,910,530,1);
             Cats[2]=View(original,530,387,2);
-            var nap=ReadTexture("catnap.png");
+            Cats[3]=NapTexture("catnap.png");
+        }
+        static BitmapSource NapTexture(string file) {
+            var nap=ReadTexture(file);
             int w=nap.PixelWidth,h=nap.PixelHeight;
             var pixels=new byte[4*w*h];nap.CopyPixels(pixels,w*4,0);
             for(int k=3;k<pixels.Length;k+=4)pixels[k]=(byte)Math.Max(0,Math.Min(255,(pixels[k]-45)*255/180));
-            Cats[3]=Premultiply(pixels,w,h);
+            return Premultiply(pixels,w,h);
         }
     }
 }

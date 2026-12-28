@@ -7,14 +7,26 @@ namespace Nami
     }
     internal enum Act {
         Idle, Greet, Pat, Poke, Leap, Hug, Twirl, Dance, Bow, Sleep, Wake, Walk,
-        Drag, Drop, Peek, Nap, Sway, RestHug, RestSleep, ReleaseHug
+        Drag, Drop, Peek, Nap, Sway, RestHug, RestSleep, ReleaseHug, RestSeal, ReleaseSeal, Rice
     }
     internal enum Fx { None, Hearts, Stars, Bubbles, Anger, Notes, Zzz, Surprise }
     internal struct Pose {
         public Act Action;
         public Fx Effect;
-        public double Phase, Blink, Direction, Swing, Travel, Stride, Voice;
+        public double Phase, Blink, Direction, Swing, Travel, Stride, Voice, SealOffset;
+        public bool IsSeal {get{return Action==Act.Poke||Action==Act.RestSeal||Action==Act.ReleaseSeal;}}
         public Pose(Cel cel):this() { Blink=cel==Cel.Blink?1:0; }
+    }
+    // All three paths use the same timeline. Automatic standby can stop
+    // indefinitely, or reverse the partly formed statue on an early input.
+    internal static class SealTiming {
+        public const double Rise=.46, Frozen=1.54, Release=3.27, Lowered=4, End=4.8;
+        public static double ReleaseOffset(double age) {
+            return Motion.Limit((Frozen-age)/(Frozen-Rise),0,1)*(Lowered-Release);
+        }
+        public static double ReversePhase(double phase) {
+            return Frozen-(phase-Release)*(Frozen-Rise)/(Lowered-Release);
+        }
     }
     internal static class Motion {
         public static double Limit(double n,double a,double b){return Math.Max(a,Math.Min(b,n));}
@@ -25,23 +37,25 @@ namespace Nami
         public static double Arc(double t,double start,double duration,double height){
             double q=Limit((t-start)/duration,0,1);return 4*q*(1-q)*height;
         }
-        public static double Duration(Act a) {
+        public static double Duration(Act a,bool claude=false) {
             switch(a) {
               case Act.Pat:return 2.48;
               case Act.Greet:return 2.36;
-              case Act.Poke:return 2.5;
+              case Act.Poke:return claude?SealTiming.End:2.5;
               case Act.Leap:return 1.73;
               case Act.Hug:return 6.6;
+              case Act.Rice:return 6.4;
               case Act.Dance:return 4.95;
               case Act.Twirl:return 2.04;
-              case Act.RestHug:case Act.RestSleep:
+              case Act.RestHug:case Act.RestSleep:case Act.RestSeal:
               case Act.Sleep:case Act.Drag:case Act.Idle:return double.PositiveInfinity;
               case Act.ReleaseHug:return 1.17;
+              case Act.ReleaseSeal:return SealTiming.End-SealTiming.Release;
               case Act.Wake:return 2.45;
               case Act.Drop:return 1.04;
               case Act.Peek:return 3.1;
               case Act.Nap:return 15.8;
-              case Act.Bow:return 2.1;
+              case Act.Bow:return claude?4.9:2.1;
               case Act.Sway:return 2.73;
               default:return 3;
             }
@@ -49,10 +63,13 @@ namespace Nami
         public static double Blink(double t) {return Gate(t,0,.078,.107,.246);}
         public static Pose Sample(Act a,double t,double blink,double direction,double swing) {
             if(a==Act.Nap&&t>=13.35)return Sample(Act.Wake,t-13.35,0,0,0);
+            if(a==Act.RestSeal)t=Math.Min(t,SealTiming.Frozen);
+            if(a==Act.ReleaseSeal)t+=SealTiming.Release;
             Pose p=new Pose{Action=a,Phase=t,Blink=blink,Direction=direction,Swing=swing,Stride=1,Travel=t};
             switch(a) {
              case Act.Greet:if(t>.25&&t<1.65)p.Effect=Fx.Stars;break;
              case Act.Pat:if(t>.23&&t<2.2)p.Effect=Fx.Hearts;break;
+             case Act.Rice:if(t>4.8&&t<5.8)p.Effect=Fx.Hearts;break;
              case Act.Poke:if(t>.24&&t<1.32)p.Effect=Fx.Anger;break;
              case Act.Leap:if(t>.15&&t<1.44)p.Effect=t<.73?Fx.Surprise:Fx.Bubbles;break;
              case Act.Hug:case Act.RestHug:if(t>.7&&t<2.8)p.Effect=Fx.Hearts;break;

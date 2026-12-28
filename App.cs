@@ -12,7 +12,7 @@ using Pt=System.Windows.Point;
 [assembly: AssemblyTitle("大肥鱼桌宠")]
 [assembly: AssemblyDescription("大肥鱼桌宠")]
 [assembly: AssemblyProduct("大肥鱼桌宠")]
-[assembly: AssemblyVersion("2.2.1.0")]
+[assembly: AssemblyVersion("2.3.4.0")]
 
 namespace Nami {
     static class Entry {
@@ -53,6 +53,7 @@ namespace Nami {
         void RenderFrame(object sender,EventArgs args) {
             double n=Now;
             if((action==Act.Idle&&!Settings.Motion&&Scene.Line.Length==0)||!IsVisible)return;
+            if(StoneHeld&&n<nextIdleCheck)return;
             // Schedule against a running deadline instead of skipping the next
             // display tick when the last frame arrived a millisecond late.
             double period=(Sleeping||Resting)&&n-Start>2.7?1.0/30:1.0/60;
@@ -76,6 +77,7 @@ namespace Nami {
         Pt down,pressedAt,origin;
         Act action;
         internal bool Sleeping { get {return action==Act.Sleep||action==Act.Nap||action==Act.RestSleep;} }
+        internal Act MealOrBow { get {return Settings.Character==CharacterId.Fish?Act.Rice:Act.Bow;} }
         Palette panel;
         Forms.NotifyIcon tray;
         System.Drawing.Icon trayIcon;
@@ -87,7 +89,7 @@ namespace Nami {
             AllowsTransparency=true;Background=Brushes.Transparent;
             WindowStartupLocation=WindowStartupLocation.Manual;
             Topmost=Settings.Pinned;ShowInTaskbar=false;ShowActivated=false;
-            Scene=new Stage(atlas){Cat=Settings.Cat};
+            Scene=new Stage(atlas){Character=Settings.Character};
             Content=Scene;
             Scene.Cursor=Cursors.Hand;
             SourceInitialized+=delegate {
@@ -124,7 +126,7 @@ namespace Nami {
                 e.Handled=true;
             };
             PreviewKeyDown+=delegate(object s,KeyEventArgs e){
-                if(e.Key==Key.Escape){ if(pressed)FinishDrag(true);else if(Sleeping)Begin(Act.Wake);else Begin(Act.Idle);}
+                if(e.Key==Key.Escape){ if(pressed)FinishDrag(true);else if(Resting)LeaveRest();else if(Sleeping)Begin(Act.Wake);else Begin(Act.Idle);}
             };
             SetDimensions();
             Left=0;Top=0;
@@ -202,11 +204,11 @@ namespace Nami {
             ClosePanel();Store();Clock(false);Hide();
         }
         internal void Quit(){ClosePanel(); Close();}
-        internal void ChangeCharacter(bool cat) {
+        internal void ChangeCharacter(CharacterId character) {
             ClosePanel();
             if(!IsVisible)Reveal(false);
             LeaveRest();
-            Settings.Cat=Scene.Cat=cat;
+            Settings.Character=Scene.Character=character;
             Scene.Skeleton.Reset();
             Scene.LookX=Scene.LookY=0;
             Store();
@@ -268,15 +270,19 @@ namespace Nami {
                     string name=Settings.PetName.Length<=6?Settings.PetName:"我";
                     Say(Pick(name+"来啦！","今天也陪着你～","嗨，见到你真好！"),2.55);break;
                 case Act.Pat:Say(Pick("再摸一下嘛～","好喜欢！","嘿嘿，好舒服～"),1.86);break;
-                case Act.Poke:Say(Settings.Cat?Pick("哈——！不许捏脸！","哈——！爪子警告！"):Pick("脸要被戳圆啦！","哼，转过去了！","不许捏脸啦！"),1.92);break;
-                case Act.Leap:Say(Pick("呀！尾巴好痒！","哇，吓我一跳！"),1.54);break;
-                case Act.Hug:Say(Settings.Cat?Pick("咔嚓！小鱼干真香～","喵呜，再来一条！"):Pick("小鲸鱼也想抱抱。","分你一半温暖～"),2.1);break;
+                case Act.Poke:
+                    if(Settings.Claude)Say("欸？我被封号了？！",1.53);
+                    else Say(Settings.Cat?Pick("哈——！不许捏脸！","哈——！爪子警告！"):Pick("脸要被戳圆啦！","哼，转过去了！","不许捏脸啦！"),1.92);
+                    break;
+                case Act.Leap:Say(Settings.Claude?"呀，吓了一跳！":Pick("呀！尾巴好痒！","哇，吓我一跳！"),1.54);break;
+                case Act.Hug:Say(Settings.Claude?Pick("一起看会儿书吧。","这一页很有意思。"):Settings.Cat?Pick("咔嚓！小鱼干真香～","喵呜，再来一条！"):Pick("小鲸鱼也想抱抱。","分你一半温暖～"),2.1);break;
                 case Act.Dance:Say("一起跳支舞吧！",1.64);break;
                 case Act.Sleep:Say("晚安，点我就能醒。",2.62);break;
                 case Act.Wake:Say("睡饱啦～",1.9);break;
-                case Act.Walk:Say(Settings.Cat?"出去溜达一下喵～":"去吹吹海风～",1.8);break;
+                case Act.Walk:Say(Settings.Claude?"去窗边走走吧。":Settings.Cat?"出去溜达一下喵～":"去吹吹海风～",1.8);break;
                 case Act.Drag:Say("起飞了！",1.2);break;
-                case Act.Bow:Say("辛苦啦！",1.66);break;
+                case Act.Bow:Say(Settings.Claude?Pick("茶泡好了，歇一会儿吧。","这杯茶真香。"):"辛苦啦！",1.66);break;
+                case Act.Rice:Say(Pick("开饭啦！","白米饭，香喷喷～"),1.38);break;
             }
         }
         void Walk() {
@@ -296,7 +302,7 @@ namespace Nami {
             if(pressed||panel!=null||action!=Act.Idle||IsMouseOver)return;
             if(Settings.Wander&&Now>=nextWalk){Walk();return;}
             if(Settings.Motion&&Now>=nextAuto) {
-                var options=new Act[]{Act.Peek,Act.Sway,Act.Bow,Act.Hug,Act.Sway,Act.Nap,Act.Twirl,Act.Greet};
+                var options=new Act[]{Act.Peek,Act.Sway,MealOrBow,Act.Hug,Act.Sway,Act.Nap,Act.Twirl,Act.Greet};
                 Begin(options[rng.Next(options.Length)]);
                 Scene.Line="";
             }
@@ -318,12 +324,15 @@ namespace Nami {
             double now=Now,dt=Motion.Limit(now-last,.001,.09);lastFrame=last=now;
             if(now-lastLayout>4&&!pressed) {lastLayout=now;Constrain(Here());}
             CheckActivity(now);
+            // A frozen statue has no animated layers. Keep polling Windows
+            // for new input without invalidating the same drawing each tick.
+            if(StoneHeld)return;
             bool holdingNap=panel!=null&&action==Act.Nap&&sleepPause>=0;
             double elapsed=(holdingNap?sleepPause:now)-Start;
             if(action==Act.Walk) {
                 WalkAt(elapsed);
                 if(elapsed>=walkTime){Constrain(Here());Store();Begin(Act.Idle);}
-            } else if(elapsed>=Motion.Duration(action)) Begin(Act.Idle);
+            } else if(elapsed>=Motion.Duration(action,Settings.Claude)) Begin(Act.Idle);
             Automatic();elapsed=Math.Max(0,(holdingNap?sleepPause:now)-Start);
             if(now>blinkEnd)ScheduleBlink();
             bool idle=action==Act.Idle;
@@ -358,6 +367,7 @@ namespace Nami {
             Scene.Time=now;Scene.Still=idle&&!Settings.Motion;
             double lids=Settings.Motion?Motion.Blink(now-blinkStart):0;
             Pose sampled=Motion.Sample(action,elapsed,lids,speed,swing);
+            if(action==Act.ReleaseSeal)sampled.SealOffset=sealOffset;
             if(action==Act.Walk){sampled.Travel=travel;sampled.Stride=stride;}
             if(Scene.Line.Length>0&&!Sleeping)
                 sampled.Voice=Scene.OpacityLine*Motion.Gate(now-said,.02,.12,Math.Min(1.3,visibleFor*.6),Math.Min(1.67,visibleFor*.9));
@@ -404,6 +414,12 @@ namespace Nami {
             if(y>=420)return Act.Dance;
             return Act.Hug;
         }
+        internal static Act ClaudeTouch(double x,double y) {
+            if(y<=155)return Act.Pat;
+            if(y<265)return Act.Poke;
+            if(y>=455)return Act.Dance;
+            return x>100?Act.Bow:Act.Hug;
+        }
         void FinishDrag(bool cancel) {
             pressed=false;
             if(Scene.IsMouseCaptured)Scene.ReleaseMouseCapture();
@@ -415,7 +431,7 @@ namespace Nami {
                 else if(twice)Begin(Act.Dance);
                 else {
                     double x=pressedAt.X/Unit-Stage.W*.5,y=pressedAt.Y/Unit-(Stage.Ground-499);
-                    Begin(Settings.Cat?CatTouch(x,y):Touch(x,y));
+                    Begin(Settings.Claude?ClaudeTouch(x,y):Settings.Cat?CatTouch(x,y):Touch(x,y));
                 }
             }
             wakeTap=false;

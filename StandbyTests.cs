@@ -16,12 +16,13 @@ namespace Nami {
         }
         void guiRestTest() {
             Test(SessionIdle.Read().HasValue,"Windows session input clock available");
-            bool cat=Settings.Cat;
+            var id=Settings.Character;
             ClosePanel();
             Begin(Act.Walk);
             PollAt(300000);
             Test(Resting,"rest interrupts walk in a live window");
-            Test(Scene.Cat==cat&&(action==Act.RestHug||action==Act.RestSleep),"rest uses active character");
+            Test(Scene.Character==id&&(action==Act.RestHug||action==Act.RestSleep||
+                 (id==CharacterId.Claude&&action==Act.RestSeal)),"rest uses active character "+id);
             Act selection=action;
             double x=Left;
             Start-=7200;
@@ -29,13 +30,22 @@ namespace Nami {
             Test(Left==x&&action==selection&&Scene.Current.Action==selection,"two hour hold");
             PollAt(1);
             Test(!Resting&&!Sleeping&&nextWalk>Now,"input outside pet resumes normal schedule");
-            Test(Settings.Cat==cat&&Scene.Cat==cat&&State.Load(directory).Cat==cat,"rest and wake preserve selection");
+            Test(Settings.Character==id&&Scene.Character==id&&State.Load(directory).Character==id,"rest and wake preserve selection "+id);
+            if(id==CharacterId.Claude) {
+                Begin(Act.Idle);EnterRest(Act.RestSeal);Start-=7200;PollAt(7500000);
+                Test(Resting&&Scene.Current.Action==Act.RestSeal&&Scene.Line=="","Claude holds a silent statue in a live window");
+                ShowPanel();
+                Test(panel!=null&&action==Act.ReleaseSeal&&!Resting&&Scene.Line=="","right click unseals and opens the menu");
+                ClosePanel();Start-=2;PollAt(1);
+                Test(action==Act.Idle,"Claude resumes after opening the menu");
+            }
             Begin(Act.Idle);
             ShowPanel();
         }
         void StandbyTest() {
-            string pet=Settings.Cat?"cat":"fish";
-            Test(Settings.Cat==Scene.Cat,pet+" selected for standby");
+            var id=Settings.Character;
+            string pet=id.ToString().ToLowerInvariant();
+            Test(id==Scene.Character,pet+" selected for standby");
             Test(SessionIdle.Read().HasValue,"native session query");
             Test(SessionIdle.Elapsed(19U,uint.MaxValue-30U)==50,"49 day rollover");
             Test(SessionIdle.Elapsed(0x80000010U,0x7ffffff0U)==32,"signed boundary");
@@ -55,7 +65,7 @@ namespace Nami {
                 Settings.IdleMinutes=minutes;
                 Test(Settings.Save(folder)&&State.Load(folder).IdleMinutes==minutes,"timeout round trip");
                 var saved=State.Load(folder);
-                Test(saved.Cat==Settings.Cat&&saved.PetName==Settings.PetName,"timeout change preserves "+pet);
+                Test(saved.Character==id&&saved.PetName==Settings.PetName,"timeout change preserves "+pet);
                 Begin(Act.Idle);
                 if(minutes==0) {
                     PollAt(86400000);
@@ -88,10 +98,10 @@ namespace Nami {
             Begin(Act.Sleep);Start-=7200;PollAt(7500000);PollAt(0);
             Test(action==Act.Sleep,"manual sleep stays manual");
             Begin(Act.Hug);Start-=7;nextWalk=Now+100;PollAt(0);
-            Test(action==Act.Idle,Settings.Cat?"eating has an end":"regular hug has an end");
+            Test(action==Act.Idle,pet+" manual prop action ends");
             Begin(Act.Nap);Start-=18;PollAt(0);
             Test(action==Act.Idle,"regular short nap has an end");
-            int hugs=0,naps=0;
+            int hugs=0,naps=0,seals=0;
             for(int i=0;i<128;i++) {
                 Settings.Motion=i%2==0;
                 Settings.Wander=true;
@@ -102,6 +112,7 @@ namespace Nami {
                 Act chosen=action;
                 if(chosen==Act.RestHug)hugs++;
                 if(chosen==Act.RestSleep)naps++;
+                if(chosen==Act.RestSeal)seals++;
                 Test(Resting&&Scene.Line==""&&action==Scene.Current.Action,"idle wins over random actions");
                 double began=Start;
                 PollAt(null);
@@ -112,19 +123,38 @@ namespace Nami {
                     PollAt(300000+1000*seconds);
                     Test(action==chosen&&Scene.Current.Action==chosen&&Start==began-seconds,"no re-roll or restart");
                     Test(Left==x&&Top==y,"walking paused");
-                    var bones=new Rig{Cat=Settings.Cat};
+                    var bones=new Rig{Cat=Settings.Cat,Claude=Settings.Claude};
                     bones.Sample(Scene.Current,seconds,.7,-.8,false);
-                    Test(chosen==Act.RestHug?bones.Bear>.99&&bones.Bed<.05:
-                         seconds<2||bones.Bed>.99&&bones.Bear<.05,"rendered pose persists");
+                    if(chosen==Act.RestSeal) {
+                        Test(Settings.Claude&&bones.Bed<.05&&bones.Bear<.05&&bones.Wow>.85&&
+                             (seconds<2||Math.Abs(Scene.Current.Phase-1.54)<.001),"Claude stays petrified until input");
+                    } else Test(bones.Tea==0&&(chosen==Act.RestHug?bones.Bear>.99&&bones.Bed<.05:
+                         seconds<2||bones.Bed>.99&&bones.Bear<.05),pet+" rendered pose persists");
                 }
                 PollAt(3);
-                Test(action==(chosen==Act.RestSleep?Act.Wake:Act.ReleaseHug),"correct exit");
+                Test(action==(chosen==Act.RestSleep?Act.Wake:chosen==Act.RestSeal?Act.ReleaseSeal:Act.ReleaseHug),"correct exit");
                 Test(Scene.Line.Length==0&&nextWalk>Now&&nextAuto>Now,"quiet return and no catch-up");
                 Start-=3;PollAt(100);
                 Test(action==Act.Idle&&!Resting,"back to normal");
             }
-            Console.WriteLine(pet+" 128 separate idle periods: "+hugs+(Settings.Cat?" snacks, ":" hugs, ")+naps+" naps");
-            Test(hugs>0&&naps>0&&hugs+naps==128,"both actions reached");
+            Console.WriteLine(pet+" 128 separate idle periods: "+hugs+(Settings.Claude?" reads, ":Settings.Cat?" snacks, ":" hugs, ")+naps+" naps, "+seals+" seals");
+            Test(hugs>0&&naps>0&&(seals>0)==Settings.Claude&&hugs+naps+seals==128,pet+" all and only its idle actions reached");
+            if(Settings.Claude) {
+                Begin(Act.Idle);EnterRest(Act.RestSeal);PollAt(0);
+                Test(action==Act.Idle,"immediate input cancels statue entry");
+                EnterRest(Act.RestSeal);Start-=.90;PollAt(0);
+                Test(action==Act.ReleaseSeal&&!Resting&&Scene.Current.Phase>SealTiming.Release&&
+                     Scene.Current.Phase<SealTiming.Lowered,"input during petrification skips the full hold");
+                Test(Scene.Current.SealOffset>0&&Math.Abs(SealTiming.ReversePhase(Scene.Current.Phase)-.90)<.06,
+                     "the release front resumes at the point of interruption");
+                Start-=2;PollAt(10);
+                Test(action==Act.Idle,"early statue release finishes");
+                EnterRest(Act.RestSeal);Start-=3600;PollAt(null);
+                Test(Resting&&action==Act.RestSeal,"unknown input age does not unseal");
+                Settings.IdleMinutes=0;PollAt(3900000);
+                Test(action==Act.ReleaseSeal&&!Resting,"disabling standby unseals Claude");
+                Settings.IdleMinutes=5;
+            }
             foreach(Act pose in new[]{Act.RestHug,Act.RestSleep}) {
                 // Match the current active pose, then let the idle timeout take over.
                 Begin(pose==Act.RestHug?Act.Hug:Act.Nap);
@@ -132,7 +162,7 @@ namespace Nami {
                 EnterRest(pose);PollAt(300000);
                 Test(action==pose&&Now-Start>=3&&Scene.Line.Length==0,pet+" continues a matching action");
                 Start-=3600;PollAt(3900000);
-                Test(Scene.Cat==Settings.Cat&&Scene.Current.Action==pose&&Resting,pet+" keeps the selected pose");
+                Test(Scene.Character==id&&Settings.Character==id&&Scene.Current.Action==pose&&Resting,pet+" keeps the selected pose");
                 PollAt(0);
                 Test(action==(pose==Act.RestHug?Act.ReleaseHug:Act.Wake),pet+" releases the pose after input");
                 Begin(Act.Idle);EnterRest(pose);
@@ -142,18 +172,21 @@ namespace Nami {
                 Settings.IdleMinutes=0;PollAt(600000);
                 Test(!Resting,"disabling exits current automatic pose");
                 Settings.IdleMinutes=5;
-                var r=new Rig{Cat=Settings.Cat};
-                double min=1000,max=-1000,maxBite=0,minBite=1;
+                var r=new Rig{Cat=Settings.Cat,Claude=Settings.Claude};
+                double min=1000,max=-1000,maxBite=0,minBite=1,minPage=1,maxPage=0;
                 for(int i=0;i<300;i++){
                     double t=86401+i/30.0;
                     r.Sample(Motion.Sample(pose,t,0,0,0),t,0,0,false);
                     double v=r.HeadY;
                     min=Math.Min(min,v);max=Math.Max(max,v);
                     minBite=Math.Min(minBite,r.Bite);maxBite=Math.Max(maxBite,r.Bite);
+                    minPage=Math.Min(minPage,r.Page);maxPage=Math.Max(maxPage,r.Page);
                     Test(pose==Act.RestHug?r.Bear>.995:r.Bed>.995,"constant hold envelope");
                 }
                 Test(max-min>2,"motion alive during long holds");
                 Test(Settings.Cat&&pose==Act.RestHug?maxBite-minBite>.8:maxBite==0,"only a resting cat nibbles");
+                Test(Settings.Claude&&pose==Act.RestHug?maxPage-minPage>.8:maxPage==0,
+                    "only Claude turns pages while reading, even after a day of standby");
             }
             Begin(Act.Idle);testAge=0;Settings.Motion=true;Settings.Wander=false;Settings.Bubbles=true;
         }

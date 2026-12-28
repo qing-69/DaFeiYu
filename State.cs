@@ -6,6 +6,8 @@ using System.Xml;
 
 namespace Nami
 {
+    internal enum CharacterId { Fish, Cat, Claude }
+
     internal sealed class State
     {
         public bool Pinned = true, Motion = true, Bubbles = true, Wander = false;
@@ -14,20 +16,28 @@ namespace Nami
         internal static readonly int[] IdleChoices = { 1, 5, 10, 30, 0 };
         public int IdleMinutes = DefaultIdleMinutes;
         public double X = double.NaN, Y = double.NaN;
-        public bool Cat = true;
-        string fishName = DefaultName, catName = DefaultCatName;
+        public CharacterId Character = CharacterId.Claude;
+        public bool Cat
+        {
+            get { return Character == CharacterId.Cat; }
+            set { Character = value ? CharacterId.Cat : CharacterId.Fish; }
+        }
+        public bool Claude { get { return Character == CharacterId.Claude; } }
+        string fishName = DefaultName, catName = DefaultCatName, claudeName = DefaultClaudeName;
         public string PetName
         {
-            get { return Cat ? catName : fishName; }
+            get { return Claude ? claudeName : Cat ? catName : fishName; }
             set
             {
-                if (Cat) catName = NameOrDefault(value, DefaultCatName);
+                if (Claude) claudeName = NameOrDefault(value, DefaultClaudeName);
+                else if (Cat) catName = NameOrDefault(value, DefaultCatName);
                 else fishName = NameOrDefault(value, DefaultName);
             }
         }
 
-        const string DefaultName = "大肥鱼";
-        const string DefaultCatName = "哈基米";
+        internal const string DefaultName = "大肥鱼";
+        internal const string DefaultCatName = "哈基米";
+        internal const string DefaultClaudeName = "克劳德";
         const string FileName = "settings.xml";
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
@@ -102,7 +112,15 @@ namespace Nami
                 // Existing settings store the fish nickname in "name".
                 s.fishName = NameOrDefault(e.GetAttribute("name"), DefaultName);
                 s.catName = NameOrDefault(e.GetAttribute("catName"), DefaultCatName);
-                s.Cat = Flag(e, "cat", s.Cat);
+                s.claudeName = NameOrDefault(e.GetAttribute("claudeName"), DefaultClaudeName);
+                switch (e.GetAttribute("character").ToLowerInvariant())
+                {
+                    case "fish": s.Character = CharacterId.Fish; break;
+                    case "cat": s.Character = CharacterId.Cat; break;
+                    case "claude": s.Character = CharacterId.Claude; break;
+                    // v2.2 used "cat". Earlier settings open as the cat on upgrade.
+                    default: s.Cat = Flag(e, "cat", true); break;
+                }
                 s.Pinned = Flag(e, "pinned", s.Pinned);
                 s.Motion = Flag(e, "motion", s.Motion);
                 s.Bubbles = Flag(e, "bubbles", s.Bubbles);
@@ -140,6 +158,8 @@ namespace Nami
                         w.WriteStartElement("pet");
                         w.WriteAttributeString("name", fishName);
                         w.WriteAttributeString("catName", catName);
+                        w.WriteAttributeString("claudeName", claudeName);
+                        w.WriteAttributeString("character", Character.ToString().ToLowerInvariant());
                         w.WriteAttributeString("cat", XmlConvert.ToString(Cat));
                         w.WriteAttributeString("pinned", XmlConvert.ToString(Pinned));
                         w.WriteAttributeString("motion", XmlConvert.ToString(Motion));

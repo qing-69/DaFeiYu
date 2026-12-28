@@ -4,13 +4,15 @@ namespace Nami
     // World coordinates are cel pixels, rotation values are degrees. Each channel
     // retains its own velocity across gestures, even if a click interrupts a pose.
     sealed class Rig {
-        public bool Cat;
+        public bool Cat,Claude;
+        public double Tea,Sip,Page,TurnPage;
+        public double Rice,RiceLift,RiceEaten,RiceChew;
         public double Bite, Snack, Growl, Phase, Paw, Twitch;
         public double Hips,ChestX,BodyY,HeadX,HeadY,Roll,HairR,HairL,Tail,Fin,EarL,EarR,CurlL,CurlR,Tuft,Lean,Skirt;
         public double LegL,LegR,LiftL,LiftR,SlideL,SlideR,UpperL,UpperR,ElbowL,ElbowR,HandL,HandR;
         public double GazeX,GazeY,LidL,LidR,Happy,Pout,Wow,Mouth,Blush;
         public double Bear,Snuggle,HugRoll,X,Y,Yaw,Bed,Effect,TurnBank;
-        readonly double[] values=new double[45],velocities=new double[45];
+        readonly double[] values=new double[53],velocities=new double[53];
         double last=-5,dt;
         static double Fade(double t,double a,double b){return Motion.Fade(t,a,b);}
         static double K(double t,double a,double b,double c,double d){return Motion.Gate(t,a,b,c,d);}
@@ -34,6 +36,11 @@ namespace Nami
             double air=still?0:Math.Sin(time*1.94+.18*Math.Sin(time*1.94)+.18*Math.Sin(time*.8));
             double sway=still?0:W(time,5.4)+.25*W(time,3.23);
             double flow=still?0:W(time,2.78)+.28*W(time,1.5);
+            if(Claude&&p.IsSeal) {
+                double live=1-K(t,.02,.18,4.02,4.62);
+                air*=live;sway*=live;flow*=live;
+                p.Blink*=live;p.Voice=0;
+            }
             double breath=air*2.9;
             double upperL=2.7*air+1.6*sway,upperR=2.7*air-1.6*sway;
             double armL=1.8*flow,armR=-1.8*flow,openL=0,openR=0;
@@ -43,7 +50,8 @@ namespace Nami
             double mouth=still?.32:.23+.12*air+.10*W(time,6.2);
             double wag=0,ear=0,prop=0,yaw=0,bed=0,bank=0,look=1,sweep=0;
             double a,b,c,h,u;
-            double bite=0,snack=0,claws=0;
+            double bite=0,snack=0,claws=0,tea=0,sip=0,page=0,turnPage=0;
+            double rice=0,lift=0,eaten=0,chewRice=0;
             Phase=t;Growl=0;
             Twitch=Cat&&!still?Motion.Arc(time%5.6,2.09,.23,10)-Motion.Arc(time%5.6,2.34,.16,4):0;
             switch(p.Action){
@@ -65,7 +73,22 @@ namespace Nami
                     armL+=a*(143-7*h);armR+=a*(143+7*h);
                     ear=-6*a;wag=a*9*W(t,.65);look=1-a;
                     break;
+                case Act.RestSeal:case Act.ReleaseSeal:
                 case Act.Poke:
+                    if(!Claude&&p.Action!=Act.Poke)break;
+                    if(Claude) {
+                        // Recoil, freeze mid-gesture, then catch her balance.
+                        a=K(t,.02,.21,4.02,4.57);
+                        b=K(t,0,.076,.085,.185);
+                        c=K(t,4.01,4.13,4.19,4.43);
+                        look=1-a;head+=a*5-6*b-8*c;
+                        upperL+=a*54;upperR+=a*42;armL+=a*39;armR+=a*27;
+                        nod-=7*a+5*b-16*c;bend+=8*b+10*c;
+                        closeL=closeR=Math.Max(b,c);wow=a*(1-c);happy=c;
+                        blush=.36*a;mouth=.22+.71*a;
+                        y=-Motion.Arc(t,.075,.288,27)-Motion.Arc(t,4.19,.34,14);
+                        break;
+                    }
                     if(Cat) {
                         // A sharp recoil followed by two forward hisses. Hold eye
                         // contact, then let the paws drop and the ears spring back.
@@ -99,6 +122,26 @@ namespace Nami
                     closeL=closeR=b+c*.9;wow=a;head-=a*5;wag=-12*a;ear=9*a;look=1-a;
                     break;
                 case Act.Hug:case Act.RestHug:case Act.ReleaseHug:
+                    if(Claude) {
+                        // Scan each line from left to right, then look toward the
+                        // raised leaf. Long idle sessions turn a page periodically.
+                        bool rest=p.Action==Act.RestHug,release=p.Action==Act.ReleaseHug;
+                        u=rest?Math.Min(t,3):release?t+5.36:t;
+                        prop=a=K(u,.05,.78,5.65,6.43);
+                        double leaf=rest?(t+.4)%5.1-.4:t<3.85?t:t-2.3;
+                        if(!release) {
+                            page=K(leaf,2.26,3.02,3.42,3.46);
+                            turnPage=K(leaf,2.02,2.44,3.03,3.38);
+                        }
+                        double line=(t+.08)%1.12;
+                        double scan=-.67+1.30*K(line,0,.86,.91,1.12);
+                        lookX=(1-a)*lookX+a*(scan*(1-turnPage)+turnPage*(.69-1.25*page));
+                        lookY=(1-a)*lookY+a*(.86-.17*turnPage);
+                        head+=a*(5.1+1.32*W(t,4.61));nod+=a*(6+1.5*W(t,2.57));
+                        bend=a*2.6;weight+=2.4*a*W(t,3.11);blush=.18*a;
+                        mouth=.06;happy=.13*a;closeL=closeR=.83*K(leaf,3,3.09,3.12,3.25)*a;
+                        p.Voice=0;break;
+                    }
                     if(Cat) {
                         // Keep a quiet nibbling loop for standby, but take a
                         // finite number of bites during a direct interaction.
@@ -129,7 +172,43 @@ namespace Nami
                     upperL-=a*11;upperR-=a*11;armL-=a*107;armR-=a*107;
                     if(p.Action==Act.Hug)mouth+=.2*a;else mouth*=1-.92*a;
                     look-=a;break;
+                case Act.Rice:
+                    if(Cat||Claude)break;
+                    // Bring the bowl to the lips twice, leaving time to chew
+                    // and look back at the rice between the two mouthfuls.
+                    a=rice=K(t,.04,.75,5.53,6.28);
+                    b=lift=K(t,1.04,1.70,1.99,2.51)+K(t,3.17,3.76,4.05,4.59);
+                    eaten=.47*Fade(t,1.78,2.05)+.53*Fade(t,3.84,4.12);
+                    double chewing=K(t,1.96,2.18,2.96,3.16)+K(t,4.02,4.24,4.92,5.10);
+                    chewRice=chewing*(.5+.5*W(t-.02,.35));
+                    c=K(t,1.49,1.75,2.19,2.57)+K(t,3.59,3.80,4.33,4.69);
+                    double pleased=K(t,4.89,5.18,5.59,6.09);
+                    double open=K(t,1.24,1.63,1.78,1.94)+K(t,3.31,3.68,3.84,4.01);
+                    lookX*=1-a;lookY=lookY*(1-a)+a*(.83-.52*b);
+                    happy=.32*a+.57*c+pleased;
+                    closeL=closeR=c+pleased;
+                    mouth=mouth*(1-a)+a*(.08+.85*open+.19*chewRice)+.65*pleased;
+                    blush+=.36*a+.38*c+.28*chewing+.43*pleased;
+                    nod+=a*(2+7*b+3*chewRice-6*pleased);
+                    head+=a*(2.7*W(t,3.97)+3.5*pleased);
+                    weight+=3*a*W(t,3.97);bend+=a*(2+2*b);
+                    ear+=6*c-6*pleased;wag+=a*(6*W(t,.97)+8*pleased);
+                    y-=Motion.Arc(t,5.02,.46,11);
+                    p.Voice=0;break;
                 case Act.Bow:
+                    if(Claude) {
+                        // One hand keeps the saucer level while the other lifts,
+                        // tilts, and returns the cup. Pause for a contented blink.
+                        a=tea=K(t,.06,.66,4.11,4.78);
+                        b=sip=K(t,.98,1.84,2.64,3.52);
+                        c=K(t,1.55,1.97,2.87,3.43);
+                        head+=a*3.7+b*2.2;weight-=a*3;
+                        bend+=3*a;nod+=a*5+b*3-c*8;
+                        closeL=closeR=c;blush=.54*a;happy=.62*a;
+                        lookX=lookX*(1-a)+.28*a;lookY=lookY*(1-a)+.87*a;
+                        mouth=.05+.35*K(t,3.10,3.5,3.8,4.20);
+                        p.Voice=0;break;
+                    }
                     a=K(t,.085,.66,1.15,1.91);b=K(t,.16,.62,1.29,1.99);
                     bend=9*a;nod=12*b;closeL=closeR=b;happy=a;mouth=.18*(1-a);
                     armL-=24*a;armR-=24*a;upperL+=12*a;upperR+=12*a;
@@ -211,6 +290,10 @@ namespace Nami
             Pout=Clamp(Joint(30,pout,6,.85));Happy=Clamp(Joint(31,happy,6,.9));Wow=Clamp(Joint(32,wow,6,.85));
             Blush=Clamp(Joint(33,blush,3.8,.88));
             if(Cat&&(p.Action==Act.Hug||p.Action==Act.RestHug||p.Action==Act.ReleaseHug||p.Action==Act.Poke))p.Voice=0;
+            Tea=Clamp(Joint(45,tea,5.4,.89));Sip=Clamp(Joint(46,sip,5.4,.87));
+            Page=Clamp(Joint(47,page,9,.92));TurnPage=Clamp(Joint(48,turnPage,6,.89));
+            Rice=Clamp(Joint(49,rice,5.6,.92));RiceLift=Clamp(Joint(50,lift,5.6,.91));
+            RiceEaten=Clamp(Joint(51,eaten,7,.95));RiceChew=Clamp(Joint(52,chewRice,7,.83));
             Bite=Clamp(Joint(42,bite,6,.85));
             Snack=Clamp(Joint(43,snack,5,.92));
             Paw=Clamp(Joint(44,claws,5.2,.81));
