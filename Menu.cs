@@ -81,7 +81,9 @@ namespace Nami
                 if(edit.Visibility!=Visibility.Visible)return;
                 edit.Visibility=Visibility.Collapsed;
                 if(!string.IsNullOrWhiteSpace(edit.Text)) {
-                    name.Text=opt.PetName=edit.Text.Trim();
+                    opt.PetName=edit.Text;
+                    name.Text=opt.PetName;
+                    Title=opt.PetName+" · 动作";
                     pet.UpdateOptions();
                 }
             };
@@ -92,12 +94,65 @@ namespace Nami
             Add(row,rename,0);Add(row,edit,0);
             Add(row,Clicker("关闭菜单",Word("×",21,Muted,false),Tint,Close),1);
             root.Children.Add(row);
-            var note=Word("摸摸头、戳戳脸，试试点一下尾巴",12.5,Muted,false);
-            note.Margin=new Thickness(6,1,0,12);note.HorizontalAlignment=HorizontalAlignment.Left;root.Children.Add(note);
+            var note=Word(opt.Cat?"点裙子吃小鱼干，捏脸看她举爪哈气":"点裙子抱小鲸，捏脸看她鼓腮转身",12.5,Muted,false);
+            note.Margin=new Thickness(6,1,0,7);note.HorizontalAlignment=HorizontalAlignment.Left;root.Children.Add(note);
         }
-        void Card(Panel grid,Cel id,string name,Act act) {
+        Button Character(bool cat) {
+            bool selected=opt.Cat==cat;
+            string label=cat?"哈基米":"大肥鱼";
+            var row=Row(36,42,60,20);
+            ImageSource portrait=cat?(ImageSource)pet.Scene.Artbook.Cats[0]:pet.Scene.Artbook.Frames[(int)Cel.Smile];
+            var brush=new ImageBrush(portrait) {
+                Viewbox=cat?new Rect(.104,.178,.792,.528):new Rect(.12,0,.76,.60),
+                ViewboxUnits=BrushMappingMode.RelativeToBoundingBox,
+                Stretch=Stretch.UniformToFill,AlignmentY=AlignmentY.Top
+            };
+            var avatar=new System.Windows.Shapes.Ellipse{Width=34,Height=34,Fill=brush};
+            RenderOptions.SetBitmapScalingMode(avatar,BitmapScalingMode.Fant);
+            Add(row,avatar,0);
+            Add(row,Word(label,14,selected?Brushes.White:Navy,true),1);
+            if(selected)Add(row,new System.Windows.Shapes.Path{
+                Data=Art.Shape("M2,7 L6,11 13,3"),Stroke=Brushes.White,StrokeThickness=2,
+                StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
+                StrokeLineJoin=PenLineJoin.Round,VerticalAlignment=VerticalAlignment.Center,
+                HorizontalAlignment=HorizontalAlignment.Center},2);
+            var button=Clicker("切换到"+label,row,selected?Sea:Tint,delegate{pet.ChangeCharacter(cat);});
+            button.ToolTip=selected?"当前角色："+label:"切换到"+label;
+            return button;
+        }
+        FrameworkElement ActionIcon(Act act,Cel fishPose) {
+            var panel=new Grid{Width=70,Height=44};
+            ImageSource portrait=opt.Cat?pet.Scene.CatPortrait(act):pet.Scene.Artbook.Frames[(int)fishPose];
+            panel.Children.Add(new Image{Source=portrait,Width=44,Height=44});
+            // Each button has a small action symbol next to the character.
+            string symbol;
+            Brush ink=Sea;
+            switch(act) {
+                case Act.Pat: symbol="M8,14 C5,11 1,9 1,5 A3.6,3.6 0 0 1 8,4 A3.6,3.6 0 0 1 15,5 C15,9 11,11 8,14 Z";ink=Red;break;
+                case Act.Hug: symbol="M1,8 Q6,0 12,8 Q6,16 1,8 Z M12,8 L15,5 15,11 Z M5,7.5 L5,8";ink=Teal;break;
+                case Act.Poke: symbol="M2,6 Q6,6 6,2 M10,2 Q10,6 14,6 M2,10 Q6,10 6,14 M10,14 Q10,10 14,10";ink=Red;break;
+                case Act.Dance: symbol="M5,12 V4 L14,2 V10 M5,12 A2,2 0 1 1 4.9,11.8 M14,10 A2,2 0 1 1 13.9,9.8";break;
+                case Act.Twirl: symbol="M2,8 A6,6 0 1 1 5,13 M2,4 V8 H6";break;
+                case Act.Greet: symbol="M7,1 Q7,7 1,7 Q7,7 7,14 Q7,7 13,7 Q7,7 7,1 Z M12,11 V15 M10,13 H14";break;
+                case Act.Walk: symbol="M2,4 H10 L7,1 M10,4 L7,7 M6,12 H14 L11,9 M14,12 L11,15";ink=Teal;break;
+                case Act.Bow: symbol="M2,3 Q8,3 8,10 V13 M4,9 L8,13 12,9";break;
+                case Act.Wake: symbol="M11,8 A3,3 0 1 1 11,7.9 M8,1 V2 M8,14 V15 M1,8 H2 M14,8 H15 M3,3 L4,4 M12,12 L13,13 M3,13 L4,12 M12,4 L13,3";break;
+                default: symbol="M8,1 A6.5,6.5 0 1 0 15,9 Q7,10 8,1 Z";break;
+            }
+            var icon=new System.Windows.Shapes.Path{
+                Data=Art.Shape(symbol),Width=13,Height=13,Stroke=ink,StrokeThickness=1.45,
+                StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
+                Stretch=Stretch.Uniform,StrokeLineJoin=PenLineJoin.Round
+            };
+            panel.Children.Add(new Border{Width=19,Height=19,CornerRadius=new CornerRadius(10),
+                Background=Brushes.White,Child=icon,VerticalAlignment=VerticalAlignment.Bottom,
+                HorizontalAlignment=HorizontalAlignment.Right});
+            return panel;
+        }
+        void Card(Panel grid,Cel fishPose,string name,Act act) {
             var stack=new StackPanel{Orientation=Orientation.Vertical};
-            var pic=new Image { Source=pet.Scene.Artbook.Frames[(int)id],Height=54,Width=54,Margin=new Thickness(0,1,0,2) };
+            var pic=ActionIcon(act,fishPose);
+            pic.Margin=new Thickness(0,1,0,2);
             RenderOptions.SetBitmapScalingMode(pic,BitmapScalingMode.Fant);
             stack.Children.Add(pic);
             stack.Children.Add(Word(name,12,Navy,true));
@@ -140,7 +195,7 @@ namespace Nami
                 Add(row,button,i+1);
             }
             root.Children.Add(row);
-            var hint=Word("空闲时抱小鲸或打盹，动鼠标或按键唤醒",12,Muted,false);
+            var hint=Word(opt.Cat?"空闲时吃小鱼干或打盹，动鼠标或按键唤醒":"空闲时抱小鲸或打盹，动鼠标或按键唤醒",12,Muted,false);
             hint.HorizontalAlignment=HorizontalAlignment.Left;
             hint.Margin=new Thickness(6,5,0,2);
             root.Children.Add(hint);
@@ -182,7 +237,7 @@ namespace Nami
             pet=owner;opt=pet.Settings;
             Title=opt.PetName+" · 动作";
             FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=13;
-            Width=352;Height=559;
+            Width=352;Height=647;
             UseLayoutRounding=true;SnapsToDevicePixels=true;
             WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;
             ShowInTaskbar=false;Topmost=true;
@@ -192,9 +247,15 @@ namespace Nami
                 Effect=new DropShadowEffect { Color=Color.FromRgb(34,60,111), BlurRadius=14,ShadowDepth=3,Opacity=.20 }
             };
             Content=surface;TopRow();
-            var cards=new UniformGrid{Columns=4,Rows=2,Height=173};
+            var characters=Row(46,0,0);
+            characters.Margin=new Thickness(0,0,0,7);
+            Add(characters,Character(false),0);Add(characters,Character(true),1);
+            root.Children.Add(characters);
+            // Both characters share the same slots, including the cheek reaction.
+            var cards=new UniformGrid{Columns=3,Rows=3,Height=213};
             Card(cards,Cel.Smile,"摸摸头",Act.Pat);
-            Card(cards,Cel.Plush,"抱小鲸",Act.Hug);
+            Card(cards,Cel.Plush,opt.Cat?"吃小鱼干":"抱小鲸",Act.Hug);
+            Card(cards,Cel.Pout,opt.Cat?"哈气":"捏捏脸",Act.Poke);
             Card(cards,Cel.Dance,"跳支舞",Act.Dance);
             Card(cards,Cel.Back,"转个圈",Act.Twirl);
             Card(cards,Cel.Wink,"打招呼",Act.Greet);

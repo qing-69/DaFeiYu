@@ -4,11 +4,13 @@ namespace Nami
     // World coordinates are cel pixels, rotation values are degrees. Each channel
     // retains its own velocity across gestures, even if a click interrupts a pose.
     sealed class Rig {
+        public bool Cat;
+        public double Bite, Snack, Growl, Phase, Paw, Twitch;
         public double Hips,ChestX,BodyY,HeadX,HeadY,Roll,HairR,HairL,Tail,Fin,EarL,EarR,CurlL,CurlR,Tuft,Lean,Skirt;
         public double LegL,LegR,LiftL,LiftR,SlideL,SlideR,UpperL,UpperR,ElbowL,ElbowR,HandL,HandR;
         public double GazeX,GazeY,LidL,LidR,Happy,Pout,Wow,Mouth,Blush;
         public double Bear,Snuggle,HugRoll,X,Y,Yaw,Bed,Effect,TurnBank;
-        readonly double[] values=new double[42],velocities=new double[42];
+        readonly double[] values=new double[45],velocities=new double[45];
         double last=-5,dt;
         static double Fade(double t,double a,double b){return Motion.Fade(t,a,b);}
         static double K(double t,double a,double b,double c,double d){return Motion.Gate(t,a,b,c,d);}
@@ -41,6 +43,9 @@ namespace Nami
             double mouth=still?.32:.23+.12*air+.10*W(time,6.2);
             double wag=0,ear=0,prop=0,yaw=0,bed=0,bank=0,look=1,sweep=0;
             double a,b,c,h,u;
+            double bite=0,snack=0,claws=0;
+            Phase=t;Growl=0;
+            Twitch=Cat&&!still?Motion.Arc(time%5.6,2.09,.23,10)-Motion.Arc(time%5.6,2.34,.16,4):0;
             switch(p.Action){
                 case Act.Greet:
                     a=K(t,.02,.39,1.51,1.98);b=K(t,.29,.5,1.24,1.64);c=K(t,1.56,1.91,1.94,2.32);
@@ -61,6 +66,22 @@ namespace Nami
                     ear=-6*a;wag=a*9*W(t,.65);look=1-a;
                     break;
                 case Act.Poke:
+                    if(Cat) {
+                        // A sharp recoil followed by two forward hisses. Hold eye
+                        // contact, then let the paws drop and the ears spring back.
+                        a=K(t,.09,.36,1.81,2.28);
+                        b=K(t,.01,.095,.11,.23);
+                        c=K(t,.28,.46,.65,.98)+K(t,1.00,1.17,1.38,1.72);
+                        Growl=c;claws=K(t,.08,.41,1.79,2.31);
+                        head+=-4*b+a*(-3.2+3*W(t,1.21))+1.9*W(t,.15)*c;
+                        x+=a*2*W(t,.16)*c;
+                        closeL=closeR=b*.83;
+                        look=1-a;weight-=2*a;
+                        nod+=-11*b+4*a+6*c;bend+=-5*b+3*a;
+                        pout=a;blush=.77*a;ear=-13*a-4*c;
+                        mouth=.08+.48*a+.44*c;wag=-18*a+6*a*W(t,.39);
+                        break;
+                    }
                     a=K(t,.07,.38,1.67,2.09);b=K(t,.03,.16,.18,.45);
                     head-=a*7;look=1-a;closeL=b*.69;closeR=b*.52;
                     lookX=-.76*a+lookX*look;look=1;
@@ -78,6 +99,26 @@ namespace Nami
                     closeL=closeR=b+c*.9;wow=a;head-=a*5;wag=-12*a;ear=9*a;look=1-a;
                     break;
                 case Act.Hug:case Act.RestHug:case Act.ReleaseHug:
+                    if(Cat) {
+                        // Keep a quiet nibbling loop for standby, but take a
+                        // finite number of bites during a direct interaction.
+                        u=p.Action==Act.ReleaseHug?t+5.36:t;
+                        double reach=p.Action==Act.RestHug?Math.Min(t,3):u;
+                        prop=a=K(reach,.06,.77,5.68,6.4);
+                        double cycle=(u-.72)/1.36;
+                        double chew=cycle-Math.Floor(cycle);
+                        double eating=Fade(u,.68,.94)*(p.Action==Act.RestHug?1:1-Fade(u,5.43,5.84));
+                        bite=eating*K(chew,0,.26,.39,.65);
+                        snack=p.Action==Act.RestHug?.22-.19*W(u,5.44):Fade(u,1.12,5.46);
+                        closeL=closeR=eating*(.96*K(chew,.21,.36,.55,.77));
+                        mouth=.16+.81*bite+.22*(1+W(u,.32))*eating*(1-bite);
+                        happy=a;blush=.73*a;
+                        head+=a*(3.7*W(u,2.72)-1.7);bend+=a*4;
+                        nod+=7*a+6*bite+1.7*W(u,.34)*a;
+                        weight+=a*3*W(u,3.1);
+                        wag+=a*(6*W(u,.83)-6);ear=6*bite;look-=a;
+                        break;
+                    }
                     // Keep the plush held as long as the session stays idle. Only
                     // the arm envelope is held; breathing, hair and head keep moving.
                     u=p.Action==Act.RestHug?Math.Min(t,3):p.Action==Act.ReleaseHug?t+5.36:t;
@@ -169,6 +210,10 @@ namespace Nami
             EarL=Joint(28,ear+.9*air+3*flow+sweep,3.4,.55);EarR=Joint(29,ear+1.6*air+2*flow-sweep,3.3,.54);
             Pout=Clamp(Joint(30,pout,6,.85));Happy=Clamp(Joint(31,happy,6,.9));Wow=Clamp(Joint(32,wow,6,.85));
             Blush=Clamp(Joint(33,blush,3.8,.88));
+            if(Cat&&(p.Action==Act.Hug||p.Action==Act.RestHug||p.Action==Act.ReleaseHug||p.Action==Act.Poke))p.Voice=0;
+            Bite=Clamp(Joint(42,bite,6,.85));
+            Snack=Clamp(Joint(43,snack,5,.92));
+            Paw=Clamp(Joint(44,claws,5.2,.81));
             double syllable=Clamp(.5+.29*W(time,.23)+.28*W(time,.356))*.81;
             Mouth=Clamp(Joint(34,mouth*(1-.7*p.Voice)+syllable*p.Voice,7,.88));
             LidL=Clamp(Math.Max(p.Blink,Joint(35,closeL,8,.82)));LidR=Clamp(Math.Max(p.Blink,Joint(36,closeR,8,.82)));

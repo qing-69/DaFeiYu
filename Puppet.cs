@@ -5,23 +5,24 @@ using System.Windows.Media.Imaging;
 
 namespace Nami
 {
-    // Textured cut-outs use the original 512px artboard as their local bind space.
+    // Textured cut-outs use the original artboard as their local bind space.
     // Bake the contour once, so frame updates submit a small texture and one joint matrix.
     sealed class Part
     {
         readonly BitmapSource texture;
         readonly Rect box;
-        public Part(Atlas atlas,int cel,string shape) {
+        public Part(Atlas atlas,int cel,string shape):this(atlas.Frames[cel],shape) {}
+        public Part(BitmapSource source,string shape) {
             Geometry region=Art.Shape(shape);
             Rect b=region.Bounds;
             int x=Math.Max(0,(int)Math.Floor(b.Left)-2),y=Math.Max(0,(int)Math.Floor(b.Top)-2);
-            int w=Math.Min(512-x,(int)Math.Ceiling(b.Right)-x+2),h=Math.Min(512-y,(int)Math.Ceiling(b.Bottom)-y+2);
+            int w=Math.Min(source.PixelWidth-x,(int)Math.Ceiling(b.Right)-x+2),h=Math.Min(source.PixelHeight-y,(int)Math.Ceiling(b.Bottom)-y+2);
             box=new Rect(x,y,w,h);
             var v=new DrawingVisual();
             using(var d=v.RenderOpen()){
                 d.PushTransform(new TranslateTransform(-x,-y));
                 d.PushClip(region);
-                d.DrawImage(atlas.Frames[cel],new Rect(0,0,512,512));
+                d.DrawImage(source,new Rect(0,0,source.PixelWidth,source.PixelHeight));
                 d.Pop();d.Pop();
             }
             var rt=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);

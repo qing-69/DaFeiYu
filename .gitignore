@@ -1,0 +1,16 @@
+# Local builds and automated test settings
+/*.exe
+/*.pdb
+/test-*/
+
+# Rendered test frames and transient captures
+/sheet*.png
+/compact.png
+/palette.png
+/stage*.png
+/cat-*.png
+/catPreview*.png
+/idle*.png
+/demo*.png
+/大肥鱼桌宠-动作预览.gif
+/大肥鱼桌宠-自动待机.gif

@@ -2,7 +2,7 @@ using System;using System.IO;using System.Windows;using System.Windows.Media;usi
 namespace Nami{
 class Sample{
  [STAThread]public static void Main(string[] args){
- var atlas=new Atlas();var stage=new Stage(atlas);
+ var atlas=new Atlas();var stage=new Stage(atlas){Cat=true};stage.Skeleton.Cat=true;
  int cols=3;
  int side=520;
  for(int i=0;i<args.Length;i+=cols*2){

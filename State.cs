@@ -14,9 +14,20 @@ namespace Nami
         internal static readonly int[] IdleChoices = { 1, 5, 10, 30, 0 };
         public int IdleMinutes = DefaultIdleMinutes;
         public double X = double.NaN, Y = double.NaN;
-        public string PetName = DefaultName;
+        public bool Cat = true;
+        string fishName = DefaultName, catName = DefaultCatName;
+        public string PetName
+        {
+            get { return Cat ? catName : fishName; }
+            set
+            {
+                if (Cat) catName = NameOrDefault(value, DefaultCatName);
+                else fishName = NameOrDefault(value, DefaultName);
+            }
+        }
 
         const string DefaultName = "大肥鱼";
+        const string DefaultCatName = "哈基米";
         const string FileName = "settings.xml";
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
@@ -30,21 +41,21 @@ namespace Nami
                 string previous = Path.Combine(root, legacy);
                 if (!File.Exists(Path.Combine(previous, FileName))) continue;
                 var preferences = Load(previous);
-                preferences.PetName = DefaultName;
+                preferences.fishName = DefaultName;
                 preferences.Save(folder);
                 break;
             }
             return folder;
         }
 
-        static string NameOrDefault(string name)
+        static string NameOrDefault(string name, string fallback)
         {
-            if (string.IsNullOrWhiteSpace(name)) return DefaultName;
+            if (string.IsNullOrWhiteSpace(name)) return fallback;
             name = name.Trim();
-            if (name.Length > 256) return DefaultName;
-            foreach (char c in name) if (char.IsControl(c)) return DefaultName;
+            if (name.Length > 256) return fallback;
+            foreach (char c in name) if (char.IsControl(c)) return fallback;
             try { XmlConvert.VerifyXmlChars(name); }
-            catch (XmlException) { return DefaultName; }
+            catch (XmlException) { return fallback; }
             var text = new StringInfo(name);
             return text.LengthInTextElements > 32 ? text.SubstringByTextElements(0, 32) : name;
         }
@@ -88,7 +99,10 @@ namespace Nami
                 var e = doc.DocumentElement;
                 var s = new State();
                 if (e == null || e.Name != "pet") return s;
-                s.PetName = NameOrDefault(e.GetAttribute("name"));
+                // Existing settings store the fish nickname in "name".
+                s.fishName = NameOrDefault(e.GetAttribute("name"), DefaultName);
+                s.catName = NameOrDefault(e.GetAttribute("catName"), DefaultCatName);
+                s.Cat = Flag(e, "cat", s.Cat);
                 s.Pinned = Flag(e, "pinned", s.Pinned);
                 s.Motion = Flag(e, "motion", s.Motion);
                 s.Bubbles = Flag(e, "bubbles", s.Bubbles);
@@ -124,7 +138,9 @@ namespace Nami
                     using (var w = XmlWriter.Create(file, new XmlWriterSettings { Encoding = new UTF8Encoding(false) }))
                     {
                         w.WriteStartElement("pet");
-                        w.WriteAttributeString("name", NameOrDefault(PetName));
+                        w.WriteAttributeString("name", fishName);
+                        w.WriteAttributeString("catName", catName);
+                        w.WriteAttributeString("cat", XmlConvert.ToString(Cat));
                         w.WriteAttributeString("pinned", XmlConvert.ToString(Pinned));
                         w.WriteAttributeString("motion", XmlConvert.ToString(Motion));
                         w.WriteAttributeString("bubbles", XmlConvert.ToString(Bubbles));

@@ -12,7 +12,7 @@ using Pt=System.Windows.Point;
 [assembly: AssemblyTitle("大肥鱼桌宠")]
 [assembly: AssemblyDescription("大肥鱼桌宠")]
 [assembly: AssemblyProduct("大肥鱼桌宠")]
-[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.2.1.0")]
 
 namespace Nami {
     static class Entry {
@@ -87,7 +87,7 @@ namespace Nami {
             AllowsTransparency=true;Background=Brushes.Transparent;
             WindowStartupLocation=WindowStartupLocation.Manual;
             Topmost=Settings.Pinned;ShowInTaskbar=false;ShowActivated=false;
-            Scene=new Stage(atlas);
+            Scene=new Stage(atlas){Cat=Settings.Cat};
             Content=Scene;
             Scene.Cursor=Cursors.Hand;
             SourceInitialized+=delegate {
@@ -202,6 +202,19 @@ namespace Nami {
             ClosePanel();Store();Clock(false);Hide();
         }
         internal void Quit(){ClosePanel(); Close();}
+        internal void ChangeCharacter(bool cat) {
+            ClosePanel();
+            if(!IsVisible)Reveal(false);
+            LeaveRest();
+            Settings.Cat=Scene.Cat=cat;
+            Scene.Skeleton.Reset();
+            Scene.LookX=Scene.LookY=0;
+            Store();
+            Begin(Act.Greet);
+            if(Settings.PetName.Length<=6)Say("嗨，我是"+Settings.PetName+"！",3.2);
+            nextWalk=Now+15;
+            Step();
+        }
         internal void Request(Act a) {
             ClosePanel();
             if(!IsVisible)Reveal(false);
@@ -255,13 +268,13 @@ namespace Nami {
                     string name=Settings.PetName.Length<=6?Settings.PetName:"我";
                     Say(Pick(name+"来啦！","今天也陪着你～","嗨，见到你真好！"),2.55);break;
                 case Act.Pat:Say(Pick("再摸一下嘛～","好喜欢！","嘿嘿，好舒服～"),1.86);break;
-                case Act.Poke:Say(Pick("脸要被戳圆啦！","哼，转过去了！","不许捏脸啦！"),1.92);break;
+                case Act.Poke:Say(Settings.Cat?Pick("哈——！不许捏脸！","哈——！爪子警告！"):Pick("脸要被戳圆啦！","哼，转过去了！","不许捏脸啦！"),1.92);break;
                 case Act.Leap:Say(Pick("呀！尾巴好痒！","哇，吓我一跳！"),1.54);break;
-                case Act.Hug:Say(Pick("小鲸鱼也想抱抱。","分你一半温暖～"),2.1);break;
+                case Act.Hug:Say(Settings.Cat?Pick("咔嚓！小鱼干真香～","喵呜，再来一条！"):Pick("小鲸鱼也想抱抱。","分你一半温暖～"),2.1);break;
                 case Act.Dance:Say("一起跳支舞吧！",1.64);break;
                 case Act.Sleep:Say("晚安，点我就能醒。",2.62);break;
                 case Act.Wake:Say("睡饱啦～",1.9);break;
-                case Act.Walk:Say("去吹吹海风～",1.8);break;
+                case Act.Walk:Say(Settings.Cat?"出去溜达一下喵～":"去吹吹海风～",1.8);break;
                 case Act.Drag:Say("起飞了！",1.2);break;
                 case Act.Bow:Say("辛苦啦！",1.66);break;
             }
@@ -384,6 +397,13 @@ namespace Nami {
             if(y>=418)return Act.Dance;
             return Act.Hug;
         }
+        internal static Act CatTouch(double x,double y) {
+            if(x>120&&y>=365)return Act.Leap;
+            if(y<=172)return Act.Pat;
+            if(y<270)return Act.Poke;
+            if(y>=420)return Act.Dance;
+            return Act.Hug;
+        }
         void FinishDrag(bool cancel) {
             pressed=false;
             if(Scene.IsMouseCaptured)Scene.ReleaseMouseCapture();
@@ -393,7 +413,10 @@ namespace Nami {
             } else if(!cancel&&!wakeTap) {
                 if(Sleeping) Begin(Act.Wake);
                 else if(twice)Begin(Act.Dance);
-                else Begin(Touch(pressedAt.X/Unit-Stage.W*.5,pressedAt.Y/Unit-(Stage.Ground-499)));
+                else {
+                    double x=pressedAt.X/Unit-Stage.W*.5,y=pressedAt.Y/Unit-(Stage.Ground-499);
+                    Begin(Settings.Cat?CatTouch(x,y):Touch(x,y));
+                }
             }
             wakeTap=false;
             Step();

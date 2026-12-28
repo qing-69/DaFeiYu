@@ -22,7 +22,7 @@ namespace Nami
         }
     }
 
-    internal sealed class Atlas
+    internal sealed partial class Atlas
     {
         public readonly BitmapSource[] Frames = new BitmapSource[18];
         // The anchor is below the centre of the torso in each cel.
@@ -30,7 +30,7 @@ namespace Nami
         public static readonly double[] FootY = {499,499,498,495,495,495, 497,499,498,474,485,442, 498,486,498,499,502,499};
         public static readonly double[] Height = {492,492,491,488,488,488, 490,492,490,467,453,342, 489,460,494,490,493,480};
         public Atlas() {
-            Load("steps.png",0); Load("moods.png",6); Load("extras.png",12);
+            Load("steps.png",0); Load("moods.png",6); Load("extras.png",12); LoadCat();
         }
         void Load(string name,int first) {
             using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) {
@@ -84,14 +84,39 @@ namespace Nami
 
         static readonly Brush ThinShadow=Art.Ink("#1D284574");
         static readonly Pen BubbleRim=Art.Line(Art.Ink("#CFDCED"),2);
+        readonly CatPuppet catBody;
+        readonly CatGait catGait;
+        public bool Cat;
         readonly Puppet body;
         readonly Gait gait;
         readonly Repose rest;
         public readonly Rig Skeleton=new Rig();
         public Stage(Atlas atlas) {
-            Artbook=atlas;body=new Puppet(atlas);gait=new Gait(atlas);rest=new Repose(atlas);
+            Artbook=atlas;catBody=new CatPuppet(atlas);catGait=new CatGait(atlas);body=new Puppet(atlas);gait=new Gait(atlas);rest=new Repose(atlas);
             RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality);
             Focusable=false;
+        }
+        readonly System.Collections.Generic.Dictionary<Act,ImageSource> portraits=new System.Collections.Generic.Dictionary<Act,ImageSource>();
+        public ImageSource CatPortrait(Act act) {
+            ImageSource cached;
+            if(portraits.TryGetValue(act,out cached))return cached;
+            var still=new Rig{Cat=true};
+            double t=act==Act.Poke?.6:act==Act.Hug?1.9:act==Act.Dance?.43:act==Act.Wake?1.37:.99;
+            still.Sample(Motion.Sample(act,t,0,-1,0),t,0,0,false);
+            var v=new DrawingVisual();
+            RenderOptions.SetBitmapScalingMode(v,BitmapScalingMode.Fant);
+            using(var d=v.RenderOpen()){
+                d.PushTransform(new TranslateTransform(84,act==Act.Sleep?137:165));
+                d.PushTransform(new ScaleTransform(.31,.31));
+                if(act==Act.Walk)catGait.Draw(d,.19,1);
+                else if(act==Act.Twirl)catGait.Back(d,still);
+                else if(act==Act.Sleep)catBody.Rest(d,t);
+                else catBody.Draw(d,still);
+                d.Pop();d.Pop();
+            }
+            var icon=new RenderTargetBitmap(168,168,96,96,PixelFormats.Pbgra32);
+            icon.Render(v);icon.Freeze();
+            return portraits[act]=icon;
         }
         protected override void OnRender(DrawingContext d) {
             base.OnRender(d);
@@ -104,17 +129,22 @@ namespace Nami
             double a=(yaw-90*side)*Math.PI/180.0;
             d.PushTransform(new ScaleTransform(.40+.60*Math.Cos(a),1));
             d.PushTransform(new TranslateTransform(-19*Math.Sin(a),0));
-            if(index==0)body.Draw(d,Skeleton);
-            else if(index==2)body.Back(d,Skeleton);
+            if(index==0) {
+                if(Cat)catBody.Draw(d,Skeleton);else body.Draw(d,Skeleton);
+            } else if(index==2) {
+                if(Cat)catGait.Back(d,Skeleton);else body.Back(d,Skeleton);
+            }
             else {
                 if(index==3)d.PushTransform(new ScaleTransform(-1,1));
-                gait.Draw(d,p.Travel,p.Action==Act.Walk?p.Stride:0);
+                if(Cat)catGait.Draw(d,p.Travel,p.Action==Act.Walk?p.Stride:0);
+                else gait.Draw(d,p.Travel,p.Action==Act.Walk?p.Stride:0);
                 if(index==3)d.Pop();
             }
             d.Pop();d.Pop();
         }
         public void Paint(DrawingContext d,double x,double y,Pose p,double time,double lx,double ly,string text,double opacity,bool still) {
             var r=Skeleton;
+            r.Cat=Cat;
             r.Sample(p,time,lx,ly,still);
             double h=492-150*r.Bed;
             double k=1+Math.Min(0,r.Y)/210;
@@ -140,7 +170,7 @@ namespace Nami
             if(r.Bed>.001) {
                 d.PushOpacity(Motion.Fade(r.Bed,.23,.61));
                 d.PushTransform(new TranslateTransform(0,-28*(1-r.Bed)));
-                rest.Draw(d,time);d.Pop();d.Pop();
+                if(Cat)catBody.Rest(d,time);else rest.Draw(d,time);d.Pop();d.Pop();
             }
             d.Pop();
             if(p.Effect!=Fx.None) {
