@@ -37,17 +37,20 @@ namespace Nami {
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,button));
         }
         static string Selector(CharacterId id) {
-            return id==CharacterId.Claude?"切换到克劳德":id==CharacterId.Cat?"切换到哈基米":"切换到大肥鱼";
+            return id==CharacterId.Dragon?"切换到鸡屁股":id==CharacterId.Claude?"切换到克劳德":
+                id==CharacterId.Cat?"切换到哈基米":"切换到大肥鱼";
         }
         static string[] ActionLabels(CharacterId id) {
-            bool cat=id==CharacterId.Cat,claude=id==CharacterId.Claude;
-            return new[]{"摸摸头",claude?"看书":cat?"吃小鱼干":"抱小鲸",claude?"封号":cat?"哈气":"捏捏脸",
-                "跳支舞","转个圈","打招呼","去散步",claude?"喝茶":cat?"鞠个躬":"吃白饭","打个盹"};
+            bool cat=id==CharacterId.Cat,claude=id==CharacterId.Claude,dragon=id==CharacterId.Dragon;
+            return new[]{"摸摸头",dragon?"抱龙蛋":claude?"看书":cat?"吃小鱼干":"抱小鲸",claude?"封号":cat?"哈气":"捏捏脸",
+                "跳支舞","转个圈","打招呼","去散步",dragon?"没额度了":claude?"喝茶":cat?"鞠个躬":"吃白饭","打个盹"};
         }
         void SwitchTest(CharacterId id,string nickname) {
             ShowPanel();panel.UpdateLayout();
+            double before=Now;
             Click(panel,Selector(id));
             Test(panel==null&&Settings.Character==id&&Scene.Character==id,"character switch and palette close "+id);
+            Test(automaticAfter>=before+45&&automaticAfter<=Now+45,"character switch restarts quiet time "+id);
             Test(action==Act.Greet&&Settings.PetName==nickname&&Scene.Line.Contains(nickname),"greet "+nickname);
             var saved=State.Load(directory);
             Test(saved.Character==id&&saved.PetName==nickname,"saved character "+nickname);
@@ -66,25 +69,39 @@ namespace Nami {
             ClosePanel();
         }
         void GuiActions(CharacterId id) {
-            bool cat=id==CharacterId.Cat,claude=id==CharacterId.Claude;
+            bool cat=id==CharacterId.Cat,claude=id==CharacterId.Claude,dragon=id==CharacterId.Dragon;
             var labels=ActionLabels(id);
             ShowPanel();panel.UpdateLayout();
             var names=All(panel).Select(b=>AutomationProperties.GetName(b)).ToArray();
             foreach(CharacterId choice in Enum.GetValues(typeof(CharacterId)))
                 Test(names.Contains(Selector(choice)),"character selector "+choice);
             Test(labels.All(label=>names.Contains(label))&&names.Contains("哈气")==cat&&
-                names.Contains("捏捏脸")==(id==CharacterId.Fish)&&names.Contains("封号")==claude&&
+                names.Contains("捏捏脸")==(id==CharacterId.Fish||dragon)&&names.Contains("封号")==claude&&
                 names.Contains("吃小鱼干")==cat&&names.Contains("抱小鲸")==(id==CharacterId.Fish)&&
                 names.Contains("看书")==claude&&names.Contains("喝茶")==claude&&names.Contains("鞠个躬")==cat&&
-                names.Contains("吃白饭")==(id==CharacterId.Fish),
+                names.Contains("没额度了")==dragon&&
+                names.Contains("抱龙蛋")==dragon&&names.Contains("吃白饭")==(id==CharacterId.Fish),
                 "character-specific menu "+id);
             Test(panel.Title.StartsWith(Settings.PetName),"menu title with nickname");
             ClosePanel();
             Begin(Act.Idle);pressedAt=new Point(Width/2,Unit*307);pressed=true;
             FinishDrag(false);Test(action==Act.Pat,"head tap");
+            if(dragon)Test(Scene.Line.Contains("害羞")||Scene.Line.Contains("脸"),"dragon shy head tap line");
             pressedAt=new Point(Width/2,Unit*410);pressed=true;FinishDrag(false);
             Test(action==Act.Poke&&Scene.Current.Action==Act.Poke,labels[2]+" cheek tap");
             Test(Scene.Line.StartsWith("哈")==cat&&Scene.Line.Contains("封号")==claude,"cheek line matches "+id);
+            if(dragon) {
+                Test(Scene.Line.Contains("火"),"dragon fire breath cheek line");
+                Start-=1.1;Step();
+                var response=new Rig{Dragon=true};
+                response.Sample(Scene.Current,0,0,0,false);
+                Test(response.Fire>.9,"a cheek tap starts a flame");
+                pressedAt=new Point(Width/2,Unit*307);pressed=true;FinishDrag(false);
+                response.Sample(Scene.Current,.02,0,0,false);
+                Test(action==Act.Pat&&response.Fire==0,"a head tap immediately interrupts fire");
+                Start-=1.2;Step();response.Sample(Scene.Current,1.22,0,0,false);
+                Test(response.Shy>.98,"the head tap leads to folded hands");
+            }
             if(claude) {
                 Start-=2;Step();
                 Test(action==Act.Poke&&Scene.Current.Phase>=2,"Claude reaches stone hold before interruption");
@@ -92,6 +109,11 @@ namespace Nami {
             pressedAt=new Point(Width/2,Unit*525);pressed=true;FinishDrag(false);
             Test(action==Act.Hug&&Scene.Current.Action==Act.Hug,labels[1]+" dress tap");
             if(cat)Test(Scene.Line.Contains("小鱼干")||Scene.Line.Contains("喵"),"cat snack line");
+            if(dragon) {
+                Test(Scene.Line.Contains("龙蛋"),"dragon egg line");
+                Start-=3;Step();
+                Test(action==Act.Hug&&Scene.Current.Phase>=3,"dragon egg stays held until interrupted");
+            }
             if(claude) {
                 Test(Scene.Line.Contains("书")||Scene.Line.Contains("页"),"Claude reading line");
                 pressedAt=new Point(Width/2+Unit*128,Unit*535);pressed=true;FinishDrag(false);
@@ -99,14 +121,25 @@ namespace Nami {
                 Start-=3;Step();Test(action==Act.Bow,"tea continues past normal bow duration");
                 Start-=2;Step();Test(action==Act.Idle,"tea finishes");
             } else {
-                pressedAt=new Point(Width/2+Unit*161,Unit*(cat?610:570));pressed=true;FinishDrag(false);
+                pressedAt=new Point(Width/2+Unit*161,Unit*(cat||dragon?610:570));pressed=true;FinishDrag(false);
                 Test(action==Act.Leap,"tail tap");
             }
             pressed=twice=true;FinishDrag(false);twice=false;
             Test(action==Act.Dance,"double tap");
             pressed=dragging=true;FinishDrag(false);Test(action==Act.Drop,"drop after drag");
             DisplayTest("打招呼",Act.Greet);
-            DisplayTest(labels[7],id==CharacterId.Fish?Act.Rice:Act.Bow);
+            Act expected=dragon?Act.Drool:id==CharacterId.Fish?Act.Rice:Act.Bow;
+            Test(SignatureAction==expected,"special action in the random pool "+id);
+            DisplayTest(labels[7],expected);
+            if(dragon) {
+                Test(Scene.Current.Action==Act.Drool&&Scene.Line.Length>0,"dragon drool menu action and line");
+                Start-=2.3;Step();
+                Test(action==Act.Drool&&Scene.Current.Phase>=2.3,"drool lasts beyond the old bow");
+                Start-=2.7;Step();
+                Test(action==Act.Idle&&Scene.Current.Action==Act.Idle,"dragon recovers automatically");
+                DisplayTest(labels[7],Act.Drool);
+                Start-=2.3;Step();
+            }
             if(id==CharacterId.Fish) {
                 Test(Scene.Current.Action==Act.Rice&&Scene.Line.Contains("饭"),"fish rice action and line");
                 Start-=3.85;Step();Test(action==Act.Rice,"rice continues through the second bite");
@@ -115,8 +148,13 @@ namespace Nami {
                 Start-=1.8;Step();
             }
             DisplayTest("摸摸头",Act.Pat);
+            if(dragon)Test(Scene.Current.Action==Act.Pat,"pat interrupts drool");
             if(id==CharacterId.Fish)Test(Scene.Current.Action==Act.Pat&&!Scene.Line.Contains("饭"),"pat interrupts first bite");
             DisplayTest(labels[1],Act.Hug);
+            if(dragon) {
+                Start-=6.8;Step();
+                Test(action==Act.Idle&&Scene.Current.Action==Act.Idle,"dragon puts the egg away automatically");
+            }
             DisplayTest(labels[2],Act.Poke);
             if(claude) {
                 Test(Scene.Current.Action==Act.Poke&&Scene.Line.Contains("封号"),"Claude menu reaction and line");
@@ -128,7 +166,19 @@ namespace Nami {
             DisplayTest("打个盹",Act.Sleep);
             DisplayTest("叫醒她",Act.Wake);
             DisplayTest("去散步",Act.Walk);
+            double dest=walkStart+walkDistance*speed,ground=Top;
+            if(dragon) {
+                Start=Now-walkTime*.5;Step();
+                Test(Scene.Current.Flight.Lift>.99&&Scene.Current.Flight.Speed>0&&
+                    (Left-walkStart)*speed>0&&(dest-Left)*speed>0&&Math.Abs(Top-ground)<1,
+                    "dragon flies toward the target without moving the desktop baseline");
+                Start=Now-walkTime+.49;Step();
+                Test(action==Act.Walk&&Math.Abs(Left-dest)<1&&Scene.Current.Flight.Lift>0&&
+                    Scene.Current.Flight.Lift<1,"dragon descends at the destination");
+            }
             Start-=8;Step();Test(action==Act.Idle,"finish walk");
+            if(dragon)Test(Math.Abs(Left-dest)<1&&Math.Abs(Top-ground)<1&&
+                Math.Abs(State.Load(directory).X-Left)<1,"landing saves the new position");
         }
         void GuiTest(){
             Console.WriteLine("Live test started");
@@ -152,9 +202,14 @@ namespace Nami {
             GuiActions(CharacterId.Fish);
             RenameTest("鱼丸");
             guiRestTest();
+            SwitchTest(CharacterId.Dragon,"鸡屁股");
+            GuiActions(CharacterId.Dragon);
+            RenameTest("小白龙");
+            guiRestTest();
             SwitchTest(CharacterId.Claude,"小克");
             SwitchTest(CharacterId.Cat,"小米");
             SwitchTest(CharacterId.Fish,"鱼丸");
+            SwitchTest(CharacterId.Dragon,"小白龙");
             SwitchTest(CharacterId.Cat,"小米");
             ShowPanel();
             Test(Settings.IdleMinutes==5,"initial timeout");
@@ -185,6 +240,8 @@ namespace Nami {
             Test(test.PetName=="鱼丸","fish nickname after tray");
             test.Character=CharacterId.Claude;
             Test(test.PetName=="小克","Claude nickname after tray");
+            test.Character=CharacterId.Dragon;
+            Test(test.PetName=="小白龙","dragon nickname after tray");
             ShowPanel();Click(panel,"退出");Test(!IsVisible&&tray==null&&closing,"exit");
             Console.WriteLine("GUI assertions: "+total+"  failures: "+errors);
         }
@@ -257,6 +314,29 @@ namespace Nami {
                 s.PetName="坏\u0001名字";
                 Test(s.PetName=="克劳德","invalid Claude nickname fallback");
             }
+            // v2.3.5 has three independent names and keeps a legacy cat flag.
+            foreach(var previous in new[]{CharacterId.Fish,CharacterId.Cat,CharacterId.Claude}) {
+                File.WriteAllText(file,"<pet name='鱼丸' catName='小米' claudeName='小克' character='"+
+                    previous.ToString().ToLowerInvariant()+"' cat='"+(previous==CharacterId.Cat?"true":"false")+
+                    "' idleMinutes='1' pinned='false' bubbles='false' size='2' x='-512' y='60' wander='true'/>");
+                s=State.Load(folder);
+                Test(s.Character==previous&&!s.Dragon,"v2.3.5 preserves "+previous);
+                s.Character=CharacterId.Dragon;
+                Test(s.Dragon&&!s.Cat&&!s.Claude&&s.PetName=="鸡屁股","default independent dragon name");
+                s.PetName="  白龙 & 月  ";
+                Test(s.Save(folder),"save four names");
+                s=State.Load(folder);
+                Test(s.Dragon&&s.PetName=="白龙 & 月"&&s.IdleMinutes==1&&s.Size==2&&s.Wander&&
+                    !s.Pinned&&!s.Bubbles&&s.X==-512&&s.Y==60,"dragon selection, nickname and preferences survive restart");
+                s.Character=CharacterId.Fish;Test(s.PetName=="鱼丸","dragon keeps fish nickname");
+                s.Character=CharacterId.Cat;Test(s.PetName=="小米","dragon keeps cat nickname");
+                s.Character=CharacterId.Claude;Test(s.PetName=="小克","dragon keeps Claude nickname");
+                Test(s.Save(folder),"save with inactive dragon");
+                s=State.Load(folder);s.Character=CharacterId.Dragon;
+                Test(s.PetName=="白龙 & 月","inactive dragon name survives save");
+                s.PetName="坏\u0001名字";
+                Test(s.PetName=="鸡屁股","invalid dragon nickname fallback");
+            }
         }
         static string ShotPrefix(CharacterId id) {
             return id==CharacterId.Fish?"":id.ToString().ToLowerInvariant()+"-";
@@ -274,8 +354,11 @@ namespace Nami {
             Image(content,(int)menu.Width,(int)menu.Height,file);
             var buttons=All(content).ToArray();
             var choices=buttons.Where(b=>AutomationProperties.GetName(b).StartsWith("切换到")).ToArray();
-            Test(choices.Select(b=>AutomationProperties.GetName(b)).SequenceEqual(new[]{"切换到大肥鱼","切换到哈基米","切换到克劳德"})
-                &&choices.Max(b=>b.ActualWidth)-choices.Min(b=>b.ActualWidth)<=1.01,file+" three equal character slots");
+            Test(choices.Select(b=>AutomationProperties.GetName(b)).SequenceEqual(
+                new[]{"切换到大肥鱼","切换到哈基米","切换到克劳德","切换到鸡屁股"})
+                &&choices.Max(b=>b.ActualWidth)-choices.Min(b=>b.ActualWidth)<=1.01,file+" four equal character slots");
+            Test(choices.Select(b=>b.TransformToAncestor(content).Transform(new Point()).Y).Distinct().Count()==1,
+                file+" all character choices on one row");
             var grid=buttons.Select(b=>b.Parent).OfType<UniformGrid>().FirstOrDefault(g=>g.Rows==3&&g.Columns==3);
             Test(grid!=null&&grid.Children.OfType<Button>().Select(b=>AutomationProperties.GetName(b)).SequenceEqual(ActionLabels(id)),
                 file+" 3x3 action order");
@@ -283,6 +366,11 @@ namespace Nami {
                 var hints=((StackPanel)grid.Parent).Children.OfType<TextBlock>().Select(t=>t.Text);
                 Test(hints.Any(t=>t.Contains("看书")&&t.Contains("喝茶")&&t.Contains("封号"))&&hints.Any(t=>t.Contains("看书、打盹或封号")),
                     file+" Claude interaction and idle hints");
+            }
+            if(id==CharacterId.Dragon&&grid!=null) {
+                var hints=((StackPanel)grid.Parent).Children.OfType<TextBlock>().Select(t=>t.Text);
+                Test(hints.Any(t=>t.Contains("抱龙蛋")&&t.Contains("摸头害羞")&&t.Contains("捏脸喷火")&&t.Contains("尾巴"))&&
+                     hints.Any(t=>t.Contains("彩蛋")&&t.Contains("唤醒")),file+" dragon interaction and idle hints");
             }
             // Include the Viewbox scale when comparing compact button positions.
             var bounds=new List<Rect>{new Rect(0,0,menu.Width,menu.Height)};
@@ -316,8 +404,45 @@ namespace Nami {
                 shot(Act.Bow,2,"tea");shot(Act.Sleep,3,"sleep");
                 SaucerTest(stage.Artbook);
                 StoneTest(new Stage(stage.Artbook){Character=id});
+            } else if(id==CharacterId.Dragon) {
+                shot(Act.Hug,1.6,"egg");shot(Act.Nap,3,"nap");shot(Act.Drool,2.3,"drool");
+                shot(Act.Pat,1.2,"shy");shot(Act.Poke,1.1,"fire");shot(Act.Baby,1.75,"baby");
+                // Inspect the horn knot and both miniature copies at twice
+                // render size, without enlarging a low-resolution screenshot.
+                var detail=new Stage(stage.Artbook){Character=id,Time=1.75,Current=Motion.Sample(Act.Baby,1.75,0,0,0)};
+                detail.RenderTransform=new TranslateTransform(-296,-406);
+                var crop=new Canvas{Background=CatProps.Shade("#B6B0E7","#D7D9FB","#FCE7EC"),ClipToBounds=true};
+                detail.Width=2*Stage.W;detail.Height=2*Stage.H;
+                crop.Children.Add(detail);Image(crop,720,852,prefix+"pins");
+                pet.DragonOddsTest();
             }
             pet.StandbyTest();
+        }
+        // Enumerate all equally likely pairs, including the unused second
+        // roll when the first one has already selected the baby.
+        sealed class PairRoll:Random {
+            readonly int first,second,pool;
+            int calls;
+            public PairRoll(int a,int b,int n){first=a;second=b;pool=n;}
+            public override int Next(int n) {
+                bool gate=calls++==0;
+                Test(n==(gate?5:pool)&&calls<=2,"dragon roll bounds");
+                return gate?first:second;
+            }
+        }
+        void DragonOddsTest() {
+            foreach(bool rest in new[]{false,true}) {
+                int pool=rest?3:8,babies=0,eggs=0,drools=0,naps=0;
+                for(int i=0;i<5;i++)for(int j=0;j<pool;j++) {
+                    Act pick=PickAutomatic(rest,new PairRoll(i,j,pool));
+                    if(pick==(rest?Act.RestBaby:Act.Baby))babies++;
+                    if(pick==(rest?Act.RestHug:Act.Hug))eggs++;
+                    if(pick==(rest?Act.RestDrool:Act.Drool))drools++;
+                    if(pick==(rest?Act.RestSleep:Act.Nap))naps++;
+                }
+                Test(babies==pool&&eggs==4&&drools==4&&naps==4,
+                     "exact 20% dragon baby chance and remaining pool weights, standby="+rest);
+            }
         }
         static void SaucerTest(Atlas atlas) {
             var rig=new Rig{Claude=true};
@@ -341,10 +466,80 @@ namespace Nami {
                 Test(light>=32,"opaque warm porcelain under the lifted cup at "+box);
             }
         }
+        static void DroolTest(CharacterId id,Rig rig) {
+            rig.Reset();
+            double duration=Motion.Duration(Act.Drool,rig.Claude);
+            Test(duration==4.8,id+" drool duration");
+            for(int i=0;i<=(int)Math.Round(duration*60);i++) {
+                double t=i/60.0;
+                rig.Sample(Motion.Sample(Act.Drool,t,0,1,0),t,0,0,false);
+                if(!rig.Dragon)
+                    Test(rig.Dazed==0&&rig.DripL==0&&rig.DripR==0,id+" has no dragon expression");
+                else if(i==138)
+                    Test(rig.Dazed>.75&&rig.DripL>.75&&rig.DripR>.75&&rig.Bear==0&&rig.EggLight==0,
+                         "dragon shows blank eyes and two drops at 2.3 seconds");
+            }
+            Test(rig.Dazed<.02&&rig.DripL<.02&&rig.DripR<.02,id+" clears drool by the end");
+            if(!rig.Dragon)return;
+            rig.Reset();
+            rig.Sample(Motion.Sample(Act.Drool,2.3,0,1,0),2.3,0,0,false);
+            for(int i=1;i<=36;i++){
+                double t=i/60.0;
+                rig.Sample(Motion.Sample(Act.Pat,t,0,1,0),2.3+t,0,0,false);
+            }
+            Test(rig.Dazed<.02&&rig.DripL<.02&&rig.DripR<.02,"a pat clears the eyes and both drops within 0.6 s");
+        }
+        static void FlightTest(CharacterId id,Rig rig) {
+            rig.Reset();
+            if(!rig.Dragon) {
+                var walk=Motion.Sample(Act.Walk,1,0,1,0);
+                walk.Flight=DragonFlight.Sample(1,1.65);
+                rig.Sample(walk,1,0,0,false);
+                Test(rig.Y==0&&rig.Wing==0,id+" stays on foot");
+                return;
+            }
+            foreach(double distance in new[]{.14,1.65,3.1})
+            foreach(int dir in new[]{-1,1}) {
+                rig.Reset();
+                string label="dragon flight "+dir+" x "+distance;
+                double end=DragonFlight.Duration(distance),last=0,low=180,high=-180;
+                int frames=(int)Math.Ceiling(end*60);
+                bool smooth=true,lifted=false,arrived=false;
+                for(int i=0;i<=frames;i++) {
+                    double t=i*end/frames;
+                    var pose=Motion.Sample(Act.Walk,t,0,dir,0);
+                    var f=pose.Flight=DragonFlight.Sample(t,distance);
+                    rig.Sample(pose,t,0,0,false);
+                    if(i==0)Test(f.Travel==0&&Math.Abs(rig.Y)<1,label+" starts grounded");
+                    smooth&=f.Travel>=last-1e-8&&f.Travel<=last+end/frames+1e-8&&f.Travel<=distance+1e-8;
+                    last=f.Travel;
+                    if(rig.Y<-3&&last<1e-8)lifted=true;
+                    if(rig.Y<-3&&last>distance-1e-8)arrived=true;
+                    if(i==frames/2)Test(rig.Y<-30&&rig.Yaw*dir<-55,label+" faces destination in midair");
+                    if(f.Speed>.95){low=Math.Min(low,rig.Wing);high=Math.Max(high,rig.Wing);}
+                }
+                Test(smooth&&lifted&&arrived&&Math.Abs(last-distance)<1e-8,label+" takes off before travel and arrives before landing");
+                if(distance>1)Test(high-low>5,label+" flaps during cruise");
+                Test(Math.Abs(rig.Y)<1&&Math.Abs(rig.Yaw)<3,label+" lands and faces forward");
+            }
+            rig.Reset();
+            var flight=Motion.Sample(Act.Walk,1,0,1,0);
+            flight.Flight=DragonFlight.Sample(1,1.65);
+            rig.Sample(flight,1,0,0,false);
+            for(int i=1;i<=36;i++)rig.Sample(Motion.Sample(Act.Idle,i/60.0,0,0,0),1+i/60.0,0,0,false);
+            Test(Math.Abs(rig.Y)<1&&Math.Abs(rig.Yaw)<1,"interrupted flight returns to ground");
+        }
         static void ReactionTest(CharacterId id) {
-            bool cat=id==CharacterId.Cat,claude=id==CharacterId.Claude;
-            var rig=new Rig{Cat=cat,Claude=claude};
+            bool cat=id==CharacterId.Cat,claude=id==CharacterId.Claude,dragon=id==CharacterId.Dragon;
+            var rig=new Rig{Cat=cat,Claude=claude,Dragon=dragon};
             int hisses=0,bites=0,pages=0;
+            rig.Sample(Motion.Sample(Act.Pat,1.2,0,1,0),1.2,0,0,false);
+            Test(rig.Fire==0&&(dragon?rig.Shy>.98&&rig.Blush>.9&&rig.GazeX>.5&&rig.GazeY>.6&&
+                rig.LidL<.25&&rig.Bear<.01:rig.Shy==0),id+" only the dragon looks down-right and folds hands on a pat");
+            double pat=Motion.Duration(Act.Pat);
+            rig.Sample(Motion.Sample(Act.Pat,pat,0,1,0),pat,0,0,false);
+            Test(pat==2.48&&rig.Shy<.02,id+" hands released at end of pat");
+            rig.Reset();
             double poke=Motion.Duration(Act.Poke,claude);
             Test(poke==(claude?4.8:2.5),id+" cheek duration");
             for(int i=0;i<=(int)Math.Round(poke*60);i++) {
@@ -353,12 +548,21 @@ namespace Nami {
                 rig.Sample(Motion.Sample(Act.Poke,t,0,1,0),t,0,0,false);
                 if(rig.Growl>.5&&previous<=.5)hisses++;
                 if(i==34)Test(cat?rig.Paw>.9&&rig.Pout>.9&&rig.Mouth>.75:rig.Paw==0,"paws and angry face");
+                if(i==66||i==96)Test(rig.Shy==0&&(dragon?rig.Fire>.5&&rig.Mouth>.5:rig.Fire==0),
+                    id+" only the dragon breathes fire on a cheek tap at "+t);
                 if(i==115)Test(id==CharacterId.Fish?Math.Abs(rig.Yaw)>150:Math.Abs(rig.Yaw)<1,id+" cheek reaction direction");
                 if(claude&&i>=36&&i<=198)
                     Test(Math.Abs(rig.Yaw)<1&&rig.Pout<.1&&rig.Wow>.85&&rig.UpperL>30&&rig.UpperR>30,
                         "Claude startled, facing forward at "+t);
             }
             Test(hisses==(cat?2:0)&&rig.Paw<.02,"hiss bursts and release");
+            Test(rig.Fire<.01,id+" fire stops at end of cheek gesture");
+            if(dragon) {
+                rig.Reset();
+                rig.Sample(Motion.Sample(Act.Poke,1.1,0,1,0),1.1,0,0,false);
+                for(int i=1;i<=18;i++)rig.Sample(Motion.Sample(Act.Pat,i/60.0,0,1,0),1.1+i/60.0,0,0,false);
+                Test(rig.Fire<.01,"a pat interrupts fire breath");
+            }
             if(claude)Test(rig.Wow<.05&&Math.Abs(rig.UpperL)<6&&Math.Abs(rig.UpperR)<6,"Claude lowers arms and relaxes");
             rig.Reset();
             for(int i=0;i<=396;i++) {
@@ -369,9 +573,27 @@ namespace Nami {
                 if(rig.Page>.5&&previousPage<=.5)pages++;
                 if(i==270)Test(rig.Bear>.99&&(cat?rig.Snack>.75:rig.Snack==0)&&rig.Tea==0,id+" held prop");
                 if(claude&&i==90)Test(rig.GazeY>.65&&rig.Bear>.99,"Claude looks down at the book");
+                if(!dragon)Test(rig.EggLight==0&&rig.Wing==0,id+" never receives dragon-only motion");
+                if(dragon&&i==90)Test(rig.Bear>.99&&rig.GazeY>.8&&rig.LidL<.1&&rig.LidR<.1&&
+                    rig.EggLight>.1&&rig.EggLight<.4,"dragon looks at the faintly glowing egg");
+                if(dragon&&i==180)Test(rig.Bear>.99&&rig.LidL>.95&&rig.LidR>.95&&rig.EggLight>.75,
+                    "dragon closes both eyes and nuzzles the bright egg");
             }
             Test((cat?bites>=3:bites==0)&&rig.Bear<.02,id+" snack bites and prop release");
             Test(pages==(claude?2:0)&&rig.Page<.02,id+" page turns");
+            if(dragon) {
+                Test(rig.EggLight<.02&&rig.LidL<.05&&rig.LidR<.05,"egg fades out and dragon reopens her eyes");
+                rig.Reset();
+                rig.Sample(Motion.Sample(Act.Hug,3,0,1,0),3,0,0,false);
+                double low=double.PositiveInfinity,high=double.NegativeInfinity;
+                for(int i=1;i<=75;i++) {
+                    double t=i/60.0;
+                    rig.Sample(Motion.Sample(Act.Drag,t,0,1,0),3+t,0,0,false);
+                    low=Math.Min(low,rig.Wing);high=Math.Max(high,rig.Wing);
+                }
+                Test(rig.EggLight<.02&&rig.Bear<.02,"dragging interrupts the egg and its glow");
+                Test(high-low>18,"dragon beats wings during drag");
+            }
             rig.Reset();
             double duration=Motion.Duration(Act.Bow,claude);
             Test(duration==(claude?4.9:2.1),id+" tea or bow duration");
@@ -383,6 +605,8 @@ namespace Nami {
                     &&rig.Bear==0,id+" sip only with Claude");
             }
             Test(rig.Tea<.02&&rig.Sip<.02,id+" tea put away");
+            DroolTest(id,rig);
+            FlightTest(id,rig);
             rig.Reset();
             bool fish=id==CharacterId.Fish;
             int lifts=0;
@@ -418,11 +642,19 @@ namespace Nami {
             Test(ClaudeTouch(0,265)==Act.Hug&&ClaudeTouch(100,320)==Act.Hug&&ClaudeTouch(101,320)==Act.Bow,
                 "Claude reading and tea boundary");
             Test(ClaudeTouch(128,454)==Act.Bow&&ClaudeTouch(128,455)==Act.Dance&&ClaudeTouch(0,475)==Act.Dance,"Claude feet");
+            Test(DragonTouch(0,166)==Act.Pat&&DragonTouch(-37,167)==Act.Poke&&DragonTouch(37,254)==Act.Poke,
+                "dragon head and cheeks");
+            Test(DragonTouch(0,255)==Act.Hug&&DragonTouch(0,453)==Act.Hug&&DragonTouch(0,454)==Act.Dance,
+                "dragon egg and dance boundary");
+            Test(DragonTouch(127,354)==Act.Leap&&DragonTouch(126,354)==Act.Hug&&DragonTouch(127,353)==Act.Hug&&
+                DragonTouch(161,455)==Act.Leap,"dragon tail boundary");
             foreach(bool compact in new[]{false,true}) {
                 var cat=MenuShot(pet,CharacterId.Cat,compact);
                 var fish=MenuShot(pet,CharacterId.Fish,compact);
                 var claude=MenuShot(pet,CharacterId.Claude,compact);
-                Test(cat.SequenceEqual(fish)&&claude.SequenceEqual(fish),compact?"matching compact menus":"matching full menus");
+                var dragon=MenuShot(pet,CharacterId.Dragon,compact);
+                Test(cat.SequenceEqual(fish)&&claude.SequenceEqual(fish)&&dragon.SequenceEqual(fish),
+                    compact?"matching compact menus":"matching full menus");
             }
             foreach(CharacterId id in Enum.GetValues(typeof(CharacterId))) {
                 CharacterShots(pet,id);
@@ -514,21 +746,33 @@ namespace Nami {
             byte[] px=new byte[328*372*4];
             for(int k=0;k<2;k++)
             foreach(Act a in Enum.GetValues(typeof(Act))) {
-                double raw=Motion.Duration(a,stage.Claude),duration=Math.Min(18,raw);
+                bool flight=stage.Dragon&&a==Act.Walk;
+                double raw=flight?DragonFlight.Duration(1.65):Motion.Duration(a,stage.Claude),duration=Math.Min(18,raw);
                 double step=double.IsInfinity(raw)?.26:.10;
                 if(stage.Cat||stage.Claude)step*=2;
                 for(double t=.03;t<duration;t+=step){
                     Pose p=Motion.Sample(a,t,Motion.Blink(t-.32),k==0?-1:1,Math.Sin(t)*17);seen.Add(p.Action);
+                    if(flight)p.Flight=DragonFlight.Sample(t,1.65);
                     RenderFramePixels(stage,canvas,px,p,t,k==0?-1:1,"点我互动，右键选动作");
-                    bool edge=false;int nonzero=0;
+                    bool edge=false;int nonzero=0,bottom=0;
                     for(int y=0;y<372;y++)for(int x=0;x<328;x++) {
                         int alpha=px[4*(y*328+x)+3];
                         if(alpha>10){
                             nonzero++;
+                            if(flight&&alpha>100)bottom=y; // Ignore the translucent ground shadow.
                             if(x==0||x==327||y==0||y==371)edge=true;
                         }
                     }
                     if(edge&&++edges<8)Console.WriteLine(pet+" edge "+a+" t="+t);
+                    if(stage.Dragon&&a==Act.Poke&&Math.Abs(t-1.1)<step*.5) {
+                        // Hot orange pixels in the rendered breath, beyond the blush and gold trim.
+                        int orange=0;
+                        for(int i=0;i<px.Length;i+=4)
+                            if(px[i+2]>210&&px[i+1]>55&&px[i+1]<215&&px[i]<90)orange++;
+                        Test(orange>80&&!edge,"visible fire plume within the stage");
+                    }
+                    if(flight&&Math.Abs(t-duration*.5)<step*.5)
+                        Test(bottom>0&&bottom<Stage.Ground*.5-10,"dragon shoes and hem clear the ground in flight");
                     Test(nonzero>(stage.Cat?10000:16000)&&nonzero<68000,pet+" alpha "+a+" "+t.ToString("F2")+" "+nonzero);samples++;
                 }
             }

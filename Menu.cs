@@ -12,7 +12,7 @@ namespace Nami
     internal sealed class Palette : Window {
         readonly Pet pet;
         readonly State opt;
-        string HugLabel { get { return opt.Claude?"看书":opt.Cat?"吃小鱼干":"抱小鲸"; } }
+        string HugLabel { get { return opt.Dragon?"抱龙蛋":opt.Claude?"看书":opt.Cat?"吃小鱼干":"抱小鲸"; } }
         readonly StackPanel root=new StackPanel {Margin=new Thickness(16,13,16,11)};
         readonly Button[] sizes=new Button[3];
         readonly Button[] idleButtons=new Button[State.IdleChoices.Length];
@@ -95,13 +95,14 @@ namespace Nami
             Add(row,rename,0);Add(row,edit,0);
             Add(row,Clicker("关闭菜单",Word("×",21,Muted,false),Tint,Close),1);
             root.Children.Add(row);
-            var note=Word(opt.Claude?"点裙子看书，点右手喝茶，捏脸触发「封号」":
+            var note=Word(opt.Dragon?"点裙子抱龙蛋，摸头害羞，捏脸喷火，点尾巴惊跳":
+                opt.Claude?"点裙子看书，点右手喝茶，捏脸触发「封号」":
                 opt.Cat?"点裙子吃小鱼干，捏脸看她举爪哈气":"点裙子抱小鲸，捏脸看她鼓腮转身",12.5,Muted,false);
             note.Margin=new Thickness(6,1,0,7);note.HorizontalAlignment=HorizontalAlignment.Left;root.Children.Add(note);
         }
         Button Character(CharacterId id) {
             bool selected=opt.Character==id;
-            var row=selected?Row(36,32,44,12):Row(36,32,44);
+            var row=Row(36,26,40);
             string label;
             ImageSource portrait;
             Rect crop;
@@ -112,6 +113,9 @@ namespace Nami
                 case CharacterId.Claude:
                     label=State.DefaultClaudeName;portrait=pet.Scene.Artbook.Claudes[0];
                     crop=new Rect(.083,.20,.80,.515);break;
+                case CharacterId.Dragon:
+                    label=State.DefaultDragonName;portrait=pet.Scene.Artbook.Dragons[0];
+                    crop=new Rect(.138,.171,.692,.456);break;
                 default:
                     label=State.DefaultName;portrait=pet.Scene.Artbook.Frames[(int)Cel.Smile];
                     crop=new Rect(.12,0,.76,.60);break;
@@ -121,22 +125,27 @@ namespace Nami
                 ViewboxUnits=BrushMappingMode.RelativeToBoundingBox,
                 Stretch=Stretch.UniformToFill,AlignmentY=AlignmentY.Top
             };
-            var avatar=new System.Windows.Shapes.Ellipse{Width=30,Height=30,Fill=brush};
+            var avatar=new System.Windows.Shapes.Ellipse{Width=24,Height=24,Fill=brush};
             RenderOptions.SetBitmapScalingMode(avatar,BitmapScalingMode.Fant);
             Add(row,avatar,0);
-            Add(row,Word(label,13,selected?Brushes.White:Navy,true),1);
-            if(selected)Add(row,new System.Windows.Shapes.Path{
-                Data=Art.Shape("M1,5 L4,8 10,1"),Stroke=Brushes.White,StrokeThickness=1.8,
-                StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
-                StrokeLineJoin=PenLineJoin.Round,VerticalAlignment=VerticalAlignment.Center,
-                HorizontalAlignment=HorizontalAlignment.Center},2);
+            Add(row,Word(label,12,selected?Brushes.White:Navy,true),1);
+            // Overlay the selection mark so all four names have the same room.
+            if(selected)Add(row,new Border{
+                Width=11,Height=11,CornerRadius=new CornerRadius(6),Background=Brushes.White,
+                HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,
+                Margin=new Thickness(0,0,0,2),
+                Child=new System.Windows.Shapes.Path{
+                    Data=Art.Shape("M2.5,5.5 L4.5,7.5 8.5,3.5"),Stroke=Sea,StrokeThickness=1.5,
+                    StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
+                    StrokeLineJoin=PenLineJoin.Round}},0);
             var button=Clicker("切换到"+label,row,selected?Sea:Tint,delegate{pet.ChangeCharacter(id);});
             button.ToolTip=selected?"当前角色："+label:"切换到"+label;
             return button;
         }
         FrameworkElement ActionIcon(Act act,Cel fishPose) {
             var panel=new Grid{Width=70,Height=44};
-            ImageSource portrait=act==Act.Rice?pet.Scene.RicePortrait():opt.Claude?pet.Scene.ClaudePortrait(act):
+            ImageSource portrait=act==Act.Rice?pet.Scene.RicePortrait():opt.Dragon?pet.Scene.DragonPortrait(act):
+                opt.Claude?pet.Scene.ClaudePortrait(act):
                 opt.Cat?pet.Scene.CatPortrait(act):pet.Scene.Artbook.Frames[(int)fishPose];
             panel.Children.Add(new Image{Source=portrait,Width=44,Height=44});
             // Each button has a small action symbol next to the character.
@@ -145,17 +154,22 @@ namespace Nami
             switch(act) {
                 case Act.Pat: symbol="M8,14 C5,11 1,9 1,5 A3.6,3.6 0 0 1 8,4 A3.6,3.6 0 0 1 15,5 C15,9 11,11 8,14 Z";ink=Red;break;
                 case Act.Hug:
-                    symbol=opt.Claude?"M8,4 Q5,1 1,2 V13 Q5,12 8,15 Q11,12 15,13 V2 Q11,1 8,4 V15":
+                    symbol=opt.Dragon?"M8,1 C5,1 2,7 2,10 C2,17 14,17 14,10 C14,7 11,1 8,1 Z M5,9 L8,6 11,9 8,12 Z":
+                        opt.Claude?"M8,4 Q5,1 1,2 V13 Q5,12 8,15 Q11,12 15,13 V2 Q11,1 8,4 V15":
                         "M1,8 Q6,0 12,8 Q6,16 1,8 Z M12,8 L15,5 15,11 Z M5,7.5 L5,8";
-                    ink=Teal;break;
+                    ink=opt.Dragon?Sea:Teal;break;
                 case Act.Poke:
-                    symbol=opt.Claude?"M4,7 V5 A4,4 0 0 1 12,5 V7 M2,7 H14 V15 H2 Z M8,10 V12":
+                    symbol=opt.Dragon?"M8,1 C9,5 3,6 5,9 Q6,7 8,7 C8,9 12,9 11,5 C17,12 12,15 8,15 C4,15 0,12 3,7 Q3,9 4,9 C2,5 7,5 8,1 Z M7,15 Q5,13 8,10 Q11,13 9,15":
+                        opt.Claude?"M4,7 V5 A4,4 0 0 1 12,5 V7 M2,7 H14 V15 H2 Z M8,10 V12":
                         "M2,6 Q6,6 6,2 M10,2 Q10,6 14,6 M2,10 Q6,10 6,14 M10,14 Q10,10 14,10";
-                    ink=opt.Claude?Navy:Red;break;
+                    ink=opt.Dragon?Art.Ink("#DF5325"):opt.Claude?Navy:Red;break;
                 case Act.Dance: symbol="M5,12 V4 L14,2 V10 M5,12 A2,2 0 1 1 4.9,11.8 M14,10 A2,2 0 1 1 13.9,9.8";break;
                 case Act.Twirl: symbol="M2,8 A6,6 0 1 1 5,13 M2,4 V8 H6";break;
                 case Act.Greet: symbol="M7,1 Q7,7 1,7 Q7,7 7,14 Q7,7 13,7 Q7,7 7,1 Z M12,11 V15 M10,13 H14";break;
                 case Act.Walk: symbol="M2,4 H10 L7,1 M10,4 L7,7 M6,12 H14 L11,9 M14,12 L11,15";ink=Teal;break;
+                case Act.Drool:
+                    symbol="M5,1 Q1,7 1,10 A4,4 0 0 0 9,10 Q9,7 5,1Z M12.5,4 Q10,8 10,10 A2.5,2.5 0 0 0 15,10 Q15,8 12.5,4Z M3.5,10 L4,11";
+                    ink=Teal;break;
                 case Act.Rice:
                     symbol="M1,7 H15 Q14,13 8,13 Q2,13 1,7 Z M2,7 Q1,3 5,3 Q8,-1 11,3 Q15,3 14,7 M5,15 H11";
                     ink=Teal;break;
@@ -221,7 +235,8 @@ namespace Nami
                 Add(row,button,i+1);
             }
             root.Children.Add(row);
-            var hint=Word(opt.Claude?"空闲时看书、打盹或封号，动鼠标或按键唤醒":
+            var hint=Word(opt.Dragon?"空闲时有机会触发彩蛋，动鼠标或按键唤醒":
+                opt.Claude?"空闲时看书、打盹或封号，动鼠标或按键唤醒":
                 "空闲时"+HugLabel+"或打盹，动鼠标或按键唤醒",12,Muted,false);
             hint.HorizontalAlignment=HorizontalAlignment.Left;
             hint.Margin=new Thickness(6,5,0,2);
@@ -274,13 +289,14 @@ namespace Nami
                 Effect=new DropShadowEffect { Color=Color.FromRgb(34,60,111), BlurRadius=14,ShadowDepth=3,Opacity=.20 }
             };
             Content=surface;TopRow();
-            var characters=Row(46,0,0,0);
+            var characters=Row(46,0,0,0,0);
             characters.Margin=new Thickness(0,0,0,7);
             Add(characters,Character(CharacterId.Fish),0);
             Add(characters,Character(CharacterId.Cat),1);
             Add(characters,Character(CharacterId.Claude),2);
+            Add(characters,Character(CharacterId.Dragon),3);
             root.Children.Add(characters);
-            // All three characters share the same action slots.
+            // All characters share the same action slots.
             var cards=new UniformGrid{Columns=3,Rows=3,Height=213};
             Card(cards,Cel.Smile,"摸摸头",Act.Pat);
             Card(cards,Cel.Plush,HugLabel,Act.Hug);
@@ -289,7 +305,7 @@ namespace Nami
             Card(cards,Cel.Back,"转个圈",Act.Twirl);
             Card(cards,Cel.Wink,"打招呼",Act.Greet);
             Card(cards,Cel.Skip,"去散步",Act.Walk);
-            Card(cards,Cel.Bow,opt.Claude?"喝茶":opt.Cat?"鞠个躬":"吃白饭",pet.MealOrBow);
+            Card(cards,Cel.Bow,opt.Dragon?"没额度了":opt.Claude?"喝茶":opt.Cat?"鞠个躬":"吃白饭",pet.SignatureAction);
             if(pet.Sleeping) Card(cards,Cel.Stretch,"叫醒她",Act.Wake);
             else Card(cards,Cel.Sleep,"打个盹",Act.Sleep);
             root.Children.Add(cards);Rule();Options();Rule();IdleRow();Rule();

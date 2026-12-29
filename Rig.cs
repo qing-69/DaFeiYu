@@ -4,7 +4,8 @@ namespace Nami
     // World coordinates are cel pixels, rotation values are degrees. Each channel
     // retains its own velocity across gestures, even if a click interrupts a pose.
     sealed class Rig {
-        public bool Cat,Claude;
+        public bool Cat,Claude,Dragon;
+        public double Wing,Glide,EggLight,Dazed,DripL,DripR,Shy,Baby,BabyTime,Fire;
         public double Tea,Sip,Page,TurnPage;
         public double Rice,RiceLift,RiceEaten,RiceChew;
         public double Bite, Snack, Growl, Phase, Paw, Twitch;
@@ -12,7 +13,7 @@ namespace Nami
         public double LegL,LegR,LiftL,LiftR,SlideL,SlideR,UpperL,UpperR,ElbowL,ElbowR,HandL,HandR;
         public double GazeX,GazeY,LidL,LidR,Happy,Pout,Wow,Mouth,Blush;
         public double Bear,Snuggle,HugRoll,X,Y,Yaw,Bed,Effect,TurnBank;
-        readonly double[] values=new double[53],velocities=new double[53];
+        readonly double[] values=new double[61],velocities=new double[61];
         double last=-5,dt;
         static double Fade(double t,double a,double b){return Motion.Fade(t,a,b);}
         static double K(double t,double a,double b,double c,double d){return Motion.Gate(t,a,b,c,d);}
@@ -51,8 +52,9 @@ namespace Nami
             double wag=0,ear=0,prop=0,yaw=0,bed=0,bank=0,look=1,sweep=0;
             double a,b,c,h,u;
             double bite=0,snack=0,claws=0,tea=0,sip=0,page=0,turnPage=0;
-            double rice=0,lift=0,eaten=0,chewRice=0;
-            Phase=t;Growl=0;
+            double rice=0,lift=0,eaten=0,chewRice=0,glow=0;
+            double dazed=0,dripL=0,dripR=0,wingBeat=0,glide=0,shy=0,baby=0;
+            Phase=t;Growl=Fire=0;
             Twitch=Cat&&!still?Motion.Arc(time%5.6,2.09,.23,10)-Motion.Arc(time%5.6,2.34,.16,4):0;
             switch(p.Action){
                 case Act.Greet:
@@ -65,6 +67,23 @@ namespace Nami
                     y-=Motion.Arc(t,.18,.47,22);bend+=c*6;nod+=c*10;
                     mouth+=a*.55; wag=5*a;look=1-.74*a;break;
                 case Act.Pat:
+                    if(Dragon) {
+                        // A quick blink, then an averted glance. The hands and
+                        // blush follow, and the eyes return before the hands.
+                        p.Blink=0;p.Voice=0;
+                        a=K(t,.09,.38,1.72,2.18);
+                        b=K(t,.03,.12,.15,.30);
+                        shy=K(t,.14,.75,1.79,2.36);
+                        lookX=(1-a)*lookX+a*(.84+.05*W(t,1.52));
+                        lookY=(1-a)*lookY+.88*a;
+                        closeL=closeR=.87*b+.11*a;
+                        blush+=.94*K(t,.09,.54,1.84,2.38);
+                        head+=a*(4.4+.9*W(t,2));nod=6*a-4*b;bend=4*shy;
+                        weight+=3*a;lean+=1.5*a;ear-=7*shy;
+                        happy=.05+.34*a;mouth=.14+.38*b;
+                        wag+=5*shy*W(t,1.4);
+                        break;
+                    }
                     a=K(t,.015,.37,1.97,2.40);b=K(t,.17,.4,1.88,2.22);
                     h=W(t-.25,1.22);
                     happy=a;closeL=closeR=b;blush=.92*a;mouth=.16+a*(.5+.25*W(t,.60));
@@ -76,6 +95,31 @@ namespace Nami
                 case Act.RestSeal:case Act.ReleaseSeal:
                 case Act.Poke:
                     if(!Claude&&p.Action!=Act.Poke)break;
+                    if(Dragon) {
+                        // Puff the cheeks before opening the mouth. The first
+                        // burst pushes her shoulders back, then the wings settle.
+                        p.Blink=0;p.Voice=0;
+                        a=K(t,.02,.29,.39,.56);
+                        b=K(t,.37,.57,1.72,2.04);
+                        c=K(t,1.90,2.04,2.09,2.35);
+                        double kick=K(t,.45,.57,.61,.86);
+                        Fire=K(t,.46,.70,1.70,2.08);
+                        h=b*W(t-.1,.35);
+                        lookX=.84*b;lookY=.29*b;
+                        closeL=closeR=.85*K(t,.02,.11,.16,.29)+.18*b+.9*c;
+                        pout=.89*a+.55*b;blush+=.74*a+.46*b;
+                        mouth=.07+.93*b;happy=.05+.41*c;
+                        head+=-6*a+5*b-3*kick+.8*h-2*c;
+                        nod+=-7*a+3*b-3*kick+6*c;
+                        bend+=-4*a+2*b+7*c;
+                        weight+=-4*a-6*b-5*kick;
+                        lean+=-3*a-2*b-4*kick+.6*h;
+                        upperL+=-16*a+25*b+8*kick;upperR+=-16*a+12*b+6*kick;
+                        armL+=-13*a+14*b;armR+=-13*a+5*b;
+                        wingBeat=8*a+14*b+4*h;
+                        wag+=4*a+7*b*W(t,.64);ear-=8*c;
+                        break;
+                    }
                     if(Claude) {
                         // Recoil, freeze mid-gesture, then catch her balance.
                         a=K(t,.02,.21,4.02,4.57);
@@ -121,7 +165,35 @@ namespace Nami
                     bend=10*(b+c);nod+=9*(b+c)-a*5;
                     closeL=closeR=b+c*.9;wow=a;head-=a*5;wag=-12*a;ear=9*a;look=1-a;
                     break;
+                case Act.Baby:case Act.RestBaby:case Act.ReleaseBaby:
+                    if(!Dragon)break;
+                    // Follow the baby's own clock through a long hold and
+                    // the release, so both faces lean in at the same time.
+                    BabyTime=t+p.HoldAge;
+                    u=p.Action==Act.RestBaby?Math.Min(t,3):p.Action==Act.ReleaseBaby?t+5.36:t;
+                    prop=baby=a=K(u,.06,.85,5.68,6.42);
+                    b=K(BabyTime%6.6,2.36,2.85,3.79,4.35)*a;
+                    h=W(BabyTime,3.4);
+                    lookX=(1-a)*lookX+.24*h*a;lookY=(1-a)*lookY+.88*a;
+                    closeL=closeR=b;happy=.06+.54*a+.4*b;blush=.1+.59*a+.29*b;
+                    head+=a*4.4*h-6*b;weight+=a*4.5*h;
+                    nod=4*a+4*b;bend=2*a;mouth*=1-.76*a;
+                    ear=6*b;wag+=6*a*W(BabyTime,2.6);break;
                 case Act.Hug:case Act.RestHug:case Act.ReleaseHug:
+                    if(Dragon) {
+                        // Rock the egg, look down when it glows and nuzzle it.
+                        bool keep=p.Action==Act.RestHug;
+                        u=keep?Math.Min(t,3):p.Action==Act.ReleaseHug?t+5.36:t;
+                        prop=a=K(u,.07,.85,5.68,6.42);
+                        h=keep?time:t;
+                        double rock=W(h,3.26),nuzzle=K(keep?t%5.8:u,1.79,2.34,3.76,4.53);
+                        glow=a*(.22+.67*nuzzle+.11*W(h,.98));
+                        lookX=(1-a)*lookX+.32*rock*a;lookY=(1-a)*lookY+.88*a;
+                        closeL=closeR=nuzzle;happy=a*(.38+.62*nuzzle);
+                        blush=.8*a;head+=a*(4.4*rock-6*nuzzle);weight+=a*4.2*rock;
+                        nod=a*(5+5*nuzzle);bend=3*a;mouth*=1-.82*a;
+                        wag+=5*a*W(h,2.36);ear=4*nuzzle;break;
+                    }
                     if(Claude) {
                         // Scan each line from left to right, then look toward the
                         // raised leaf. Long idle sessions turn a page periodically.
@@ -172,8 +244,44 @@ namespace Nami
                     upperL-=a*11;upperR-=a*11;armL-=a*107;armR-=a*107;
                     if(p.Action==Act.Hug)mouth+=.2*a;else mouth*=1-.92*a;
                     look-=a;break;
+                case Act.Drool:case Act.RestDrool:case Act.ReleaseDrool:
+                    if(!Dragon)break;
+                    // Hold the expression, not the breathing or the beads.
+                    // The recovery starts only on input in the standby path.
+                    double drift=t+p.HoldAge;
+                    if(p.Action==Act.RestDrool)t=Math.Min(t,Motion.DroolRecovery);
+                    if(p.Action==Act.ReleaseDrool)t+=Motion.DroolRecovery;
+                    // The look changes under two directed blinks. Let the
+                    // shoulders sag and the head drift before a quick gulp.
+                    p.Blink=0;p.Voice=0;
+                    a=K(t,.20,.78,3.64,4.08);
+                    b=K(t,.02,.15,.20,.35);
+                    c=K(t,3.59,3.80,3.90,4.16);
+                    double recover=K(t,3.90,4.12,4.20,4.55);
+                    dazed=K(t,.28,.41,3.81,3.94);
+                    closeL=closeR=K(t,.15,.27,.40,.55)+K(t,3.62,3.78,3.93,4.10);
+                    dripL=K(t,.73,1.50,3.58,3.81)*(.92+.08*W(drift-.16,1.24));
+                    dripR=K(t,1.01,1.82,3.53,3.76)*(.93+.07*W(drift-.41,1.07));
+                    if(p.Action==Act.ReleaseDrool) {
+                        dripL*=Fade(p.HoldAge,.73,1.50);
+                        dripR*=Fade(p.HoldAge,1.01,1.82);
+                    }
+                    look=1-a;lookY=-.8*b;
+                    mouth=.16+.49*b+.58*recover;happy=.04+.52*recover;
+                    blush=.10+.83*a+.56*c+.56*recover;
+                    h=W(drift-.13,2.7);
+                    head+=a*(-3.2+4.6*h)+4*b+5*c-4.8*recover;
+                    nod+=-6*b+a*(5+2.2*W(drift,1.48))+7*c-6*recover;
+                    weight+=a*(4.8*h-2);lean+=a*(1.6*h-1.5);
+                    bend+=a*6+3*c-2*recover;
+                    upperL+=13*b-a*(16+4*h)+29*recover;
+                    upperR+=13*b-a*(18-4*h)+26*recover;
+                    armL-=a*29-9*c;armR-=a*23-9*c;
+                    ear+=8*b-20*a+15*recover;wag+=a*(4*W(drift,1.27)-4)+9*recover;
+                    y-=Motion.Arc(t,3.91,.35,13);
+                    break;
                 case Act.Rice:
-                    if(Cat||Claude)break;
+                    if(Cat||Claude||Dragon)break;
                     // Bring the bowl to the lips twice, leaving time to chew
                     // and look back at the rice between the two mouthfuls.
                     a=rice=K(t,.04,.75,5.53,6.28);
@@ -247,7 +355,26 @@ namespace Nami
                     head-=9*bed;upperL+=a*92;upperR+=a*92;openL=openR=a;armL+=a*13;armR+=a*13;
                     nod-=a*4;bend-=2*a;mouth+=a*.63;look-=a;break;
                 case Act.Walk:
-                    yaw=(p.Direction>0?-90:90)*Fade(p.Stride,0,.65);break;
+                    if(!Dragon) {
+                        yaw=(p.Direction>0?-90:90)*Fade(p.Stride,0,.65);
+                        break;
+                    }
+                    // The downstroke leads the body's rise. Keep time running
+                    // during both stationary parts, independently of travel.
+                    var flight=p.Flight;
+                    double dir=p.Direction>0?1:-1;
+                    glide=flight.Lift;
+                    wingBeat=flight.Spread*(14+11*W(t-.01,.54));
+                    y=-glide*(56+3.5*W(t-.375,.54)+1.7*W(t,1.61));
+                    yaw=-90*dir*flight.Turn;
+                    bank=dir*flight.Speed*(3.3+.48*W(t-.12,.54));
+                    bend=7*flight.Settle;nod=5*flight.Settle-3*glide;
+                    // Blink on the turn so the front and profile eyes meet closed.
+                    closeL=closeR=Math.Max(.23*flight.Settle,K(flight.Turn,.01,.29,.73,.99));
+                    liftL=liftR=4*glide;kickL=kickR=6*glide;
+                    upperL+=13*glide;upperR+=13*glide;
+                    wag=glide*(6+3*W(t-.07,.85));look=1-flight.Turn;
+                    break;
                 case Act.Drag:
                     a=1-Fade(t,.59,1.04);y=-20+4*W(t,1.58);bank=p.Swing;
                     upperL+=a*61+13;upperR+=a*61+13;openL=openR=a;
@@ -305,6 +432,17 @@ namespace Nami
             if(dt>=0)yaw+=360*Math.Round((values[40]-yaw)/360);
             Yaw=Joint(40,yaw,7.6,.93);
             Effect=Clamp(Joint(41,p.Effect==Fx.None?0:1,6,.91));
+            if(Dragon) {
+                double flying=p.Action==Act.Drag?1:p.Action==Act.Leap?K(t,.06,.22,.79,1.08):0;
+                Wing=Joint(53,2.7*air+2*flow+flying*(11+14*W(t,.34))+.38*ear+happy*4+wingBeat,5,.71);
+                Glide=Clamp(Joint(58,glide,6,.84));
+                Shy=Clamp(Joint(59,shy,5.4,.88));
+                Baby=Clamp(Joint(60,baby,5,.88));
+                EggLight=Clamp(Joint(54,glow,4.6,.84));
+                Dazed=Clamp(Joint(55,dazed,11,.92));
+                DripL=Clamp(Joint(56,dripL,6.2,.86));
+                DripR=Clamp(Joint(57,dripR,6.2,.86));
+            } else Wing=Glide=EggLight=Dazed=DripL=DripR=Shy=Baby=0;
         }
     }
 }

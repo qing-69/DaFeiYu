@@ -30,7 +30,7 @@ namespace Nami
         public static readonly double[] FootY = {499,499,498,495,495,495, 497,499,498,474,485,442, 498,486,498,499,502,499};
         public static readonly double[] Height = {492,492,491,488,488,488, 490,492,490,467,453,342, 489,460,494,490,493,480};
         public Atlas() {
-            Load("steps.png",0); Load("moods.png",6); Load("extras.png",12); LoadCat(); LoadClaude();
+            Load("steps.png",0); Load("moods.png",6); Load("extras.png",12); LoadCat(); LoadClaude(); LoadDragon();
         }
         void Load(string name,int first) {
             using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) {
@@ -88,6 +88,8 @@ namespace Nami
         readonly CatGait catGait;
         readonly ClaudePuppet claudeBody;
         readonly ClaudeGait claudeGait;
+        readonly DragonPuppet dragonBody;
+        readonly DragonGait dragonGait;
         readonly Lazy<Petrify> statue;
         public CharacterId Character;
         public bool Cat {
@@ -95,11 +97,13 @@ namespace Nami
             set {Character=value?CharacterId.Cat:CharacterId.Fish;}
         }
         public bool Claude {get{return Character==CharacterId.Claude;}}
+        public bool Dragon {get{return Character==CharacterId.Dragon;}}
         readonly Puppet body;
         readonly Gait gait;
         readonly Repose rest;
         public readonly Rig Skeleton=new Rig();
         public Stage(Atlas atlas) {
+            dragonBody=new DragonPuppet(atlas);dragonGait=new DragonGait(atlas);
             claudeBody=new ClaudePuppet(atlas);claudeGait=new ClaudeGait(atlas);
             statue=new Lazy<Petrify>(()=>new Petrify(claudeBody));
             Artbook=atlas;catBody=new CatPuppet(atlas);catGait=new CatGait(atlas);body=new Puppet(atlas);gait=new Gait(atlas);rest=new Repose(atlas);
@@ -108,23 +112,49 @@ namespace Nami
         }
         readonly System.Collections.Generic.Dictionary<Act,ImageSource> portraits=new System.Collections.Generic.Dictionary<Act,ImageSource>();
         readonly System.Collections.Generic.Dictionary<Act,ImageSource> claudePortraits=new System.Collections.Generic.Dictionary<Act,ImageSource>();
-        public ImageSource CatPortrait(Act act) {return Portrait(act,false);}
-        public ImageSource ClaudePortrait(Act act) {return Portrait(act,true);}
-        public ImageSource RicePortrait() {return Portrait(Act.Rice,false);}
-        ImageSource Portrait(Act act,bool claude) {
-            var cache=claude?claudePortraits:portraits;
+        readonly System.Collections.Generic.Dictionary<Act,ImageSource> dragonPortraits=new System.Collections.Generic.Dictionary<Act,ImageSource>();
+        public ImageSource CatPortrait(Act act) {return Portrait(act,CharacterId.Cat);}
+        public ImageSource ClaudePortrait(Act act) {return Portrait(act,CharacterId.Claude);}
+        public ImageSource DragonPortrait(Act act) {return Portrait(act,CharacterId.Dragon);}
+        public ImageSource RicePortrait() {return Portrait(Act.Rice,CharacterId.Fish);}
+        ImageSource Portrait(Act act,CharacterId id) {
+            bool claude=id==CharacterId.Claude,dragon=id==CharacterId.Dragon;
+            var cache=dragon?dragonPortraits:claude?claudePortraits:portraits;
             ImageSource cached;
             if(cache.TryGetValue(act,out cached))return cached;
-            var still=new Rig{Cat=!claude&&act!=Act.Rice,Claude=claude};
+            var still=new Rig{Cat=id==CharacterId.Cat,Claude=claude,Dragon=dragon};
             double t=act==Act.Poke?.6:act==Act.Hug?1.9:act==Act.Dance?.43:act==Act.Wake?1.37:.99;
             if(claude&&act==Act.Bow)t=1.95;
+            if(dragon&&act==Act.Drool)t=2.3;
+            if(dragon&&(act==Act.Pat||act==Act.Poke))t=1.18;
             still.Sample(Motion.Sample(act,t,0,-1,0),t,0,0,false);
             var v=new DrawingVisual();
             RenderOptions.SetBitmapScalingMode(v,BitmapScalingMode.Fant);
             using(var d=v.RenderOpen()){
-                d.PushTransform(new TranslateTransform(84,act==Act.Sleep?137:claude&&act==Act.Poke?161:165));
-                d.PushTransform(new ScaleTransform(.31,.31));
+                if(dragon&&act==Act.Poke) {
+                    d.PushTransform(new TranslateTransform(70,154));
+                    d.PushTransform(new ScaleTransform(.30,.30));
+                } else if(dragon&&act==Act.Drool) {
+                    // Make the expression legible even in a 44 px menu tile.
+                    d.PushTransform(new TranslateTransform(84,273));
+                    d.PushTransform(new ScaleTransform(.60,.60));
+                } else {
+                    d.PushTransform(new TranslateTransform(84,act==Act.Sleep?137:claude&&act==Act.Poke?161:165));
+                    d.PushTransform(new ScaleTransform(.31,.31));
+                }
                 if(act==Act.Rice)body.Draw(d,still);
+                else if(dragon) {
+                    if(act==Act.Walk) {
+                        d.DrawEllipse(Shadow,null,new Point(0,-4),103,10);
+                        d.PushTransform(new TranslateTransform(-31,-47));
+                        d.PushTransform(new ScaleTransform(.95,.95));
+                        dragonGait.Draw(d,.72,1,24);
+                        d.Pop();d.Pop();
+                    }
+                    else if(act==Act.Twirl)dragonGait.Back(d,still);
+                    else if(act==Act.Sleep)dragonBody.Rest(d,t);
+                    else dragonBody.Draw(d,still);
+                }
                 else if(claude){
                     if(act==Act.Poke) {
                         d.PushTransform(new ScaleTransform(.95,.95));
@@ -158,13 +188,15 @@ namespace Nami
             d.PushTransform(new ScaleTransform(.40+.60*Math.Cos(a),1));
             d.PushTransform(new TranslateTransform(-19*Math.Sin(a),0));
             if(index==0) {
-                if(Claude)claudeBody.Draw(d,Skeleton);else if(Cat)catBody.Draw(d,Skeleton);else body.Draw(d,Skeleton);
+                if(Dragon)dragonBody.Draw(d,Skeleton);else if(Claude)claudeBody.Draw(d,Skeleton);else if(Cat)catBody.Draw(d,Skeleton);else body.Draw(d,Skeleton);
             } else if(index==2) {
-                if(Claude)claudeGait.Back(d,Skeleton);else if(Cat)catGait.Back(d,Skeleton);else body.Back(d,Skeleton);
+                if(Dragon)dragonGait.Back(d,Skeleton);else if(Claude)claudeGait.Back(d,Skeleton);else if(Cat)catGait.Back(d,Skeleton);else body.Back(d,Skeleton);
             }
             else {
                 if(index==3)d.PushTransform(new ScaleTransform(-1,1));
-                if(Claude)claudeGait.Draw(d,p.Travel,p.Action==Act.Walk?p.Stride:0);
+                if(Dragon)dragonGait.Draw(d,p.Phase,Skeleton.Glide,p.Action==Act.Walk?Skeleton.Wing:0,
+                    p.Action==Act.Walk?Skeleton.LidL:0);
+                else if(Claude)claudeGait.Draw(d,p.Travel,p.Action==Act.Walk?p.Stride:0);
                 else if(Cat)catGait.Draw(d,p.Travel,p.Action==Act.Walk?p.Stride:0);
                 else gait.Draw(d,p.Travel,p.Action==Act.Walk?p.Stride:0);
                 if(index==3)d.Pop();
@@ -173,8 +205,9 @@ namespace Nami
         }
         public void Paint(DrawingContext d,double x,double y,Pose p,double time,double lx,double ly,string text,double opacity,bool still) {
             var r=Skeleton;
-            r.Cat=Cat;r.Claude=Claude;
+            r.Cat=Cat;r.Claude=Claude;r.Dragon=Dragon;
             bool seal=Claude&&p.IsSeal;
+            if(Dragon&&(p.Action==Act.Poke||p.Action==Act.Pat))p.Effect=Fx.None;
             if(seal)p.Effect=p.Phase>.09&&p.Phase<.45?Fx.Surprise:Fx.None;
             if(Claude&&(p.Action==Act.Hug||p.Action==Act.RestHug||p.Action==Act.Bow))p.Effect=Fx.None;
             r.Sample(p,time,lx,ly,still);
@@ -183,8 +216,10 @@ namespace Nami
             double k=locked?1:1+Math.Min(0,r.Y)/210;
             double radius=(124+51*r.Bed)*k;
             double offset=locked?0:r.X;
+            if(r.Glide>0)d.PushOpacity(1-.36*r.Glide);
             d.DrawEllipse(Shadow,null,new Point(x+offset*.54,y+1),radius,12*k);
             d.DrawEllipse(Shadow2,null,new Point(x+offset*.52,y+1),radius*.78,7*k);
+            if(r.Glide>0)d.Pop();
             d.PushTransform(new TranslateTransform(x+offset,y+(locked?0:r.Y)));
             if(locked)statue.Value.Draw(d,p.Phase,p.Action==Act.ReleaseSeal);
             else if(r.Bed<.999) {
@@ -192,8 +227,10 @@ namespace Nami
                 int side=(int)Math.Floor(turn);
                 double mix=Motion.Fade(turn-side,.39,.61);
                 double veil=1-Motion.Fade(r.Bed,.29,.68);
-                d.PushTransform(new TranslateTransform(0,r.Bed*38));
-                d.PushTransform(new RotateTransform(r.TurnBank-12*r.Bed,0,-244));
+                // The dragon's train sits at ground level on both sides.
+                // Leave space for the outer hem while she curls up.
+                d.PushTransform(new TranslateTransform(0,r.Bed*(Dragon?-9:38)));
+                d.PushTransform(new RotateTransform(r.TurnBank-(Dragon?8:12)*r.Bed,0,-244));
                 if(mix<.999) {
                     d.PushOpacity(veil*(1-mix));Angle(d,p,r.Yaw,side);d.Pop();
                 }
@@ -205,7 +242,7 @@ namespace Nami
             if(!locked&&r.Bed>.001) {
                 d.PushOpacity(Motion.Fade(r.Bed,.23,.61));
                 d.PushTransform(new TranslateTransform(0,-28*(1-r.Bed)));
-                if(Claude)claudeBody.Rest(d,time);else if(Cat)catBody.Rest(d,time);else rest.Draw(d,time);d.Pop();d.Pop();
+                if(Dragon)dragonBody.Rest(d,time);else if(Claude)claudeBody.Rest(d,time);else if(Cat)catBody.Rest(d,time);else rest.Draw(d,time);d.Pop();d.Pop();
             }
             d.Pop();
             if(seal&&p.Phase>=SealTiming.Release)Petrify.Release(d,x,y,p.Phase,p.SealOffset);

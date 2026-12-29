@@ -12,7 +12,7 @@ using Pt=System.Windows.Point;
 [assembly: AssemblyTitle("大肥鱼桌宠")]
 [assembly: AssemblyDescription("大肥鱼桌宠")]
 [assembly: AssemblyProduct("大肥鱼桌宠")]
-[assembly: AssemblyVersion("2.3.5.0")]
+[assembly: AssemblyVersion("2.4.5.0")]
 
 namespace Nami {
     static class Entry {
@@ -77,7 +77,9 @@ namespace Nami {
         Pt down,pressedAt,origin;
         Act action;
         internal bool Sleeping { get {return action==Act.Sleep||action==Act.Nap||action==Act.RestSleep;} }
-        internal Act MealOrBow { get {return Settings.Character==CharacterId.Fish?Act.Rice:Act.Bow;} }
+        internal Act SignatureAction {
+            get {return Settings.Dragon?Act.Drool:Settings.Character==CharacterId.Fish?Act.Rice:Act.Bow;}
+        }
         Palette panel;
         Forms.NotifyIcon tray;
         System.Drawing.Icon trayIcon;
@@ -279,31 +281,35 @@ namespace Nami {
                 case Act.Greet:
                     string name=Settings.PetName.Length<=6?Settings.PetName:"我";
                     Say(Pick(name+"来啦！","今天也陪着你～","嗨，见到你真好！"),2.55);break;
-                case Act.Pat:Say(Pick("再摸一下嘛～","好喜欢！","嘿嘿，好舒服～"),1.86);break;
+                case Act.Pat:
+                    Say(Settings.Dragon?Pick("唔……会害羞的。","脸、脸有点烫……"):Pick("再摸一下嘛～","好喜欢！","嘿嘿，好舒服～"),1.86);break;
                 case Act.Poke:
-                    if(Settings.Claude)Say("欸？我被封号了？！",1.53);
+                    if(Settings.Dragon)Say(Pick("再捏就喷火啦！","小火龙，出击！"),1.92);
+                    else if(Settings.Claude)Say("欸？我被封号了？！",1.53);
                     else Say(Settings.Cat?Pick("哈——！不许捏脸！","哈——！爪子警告！"):Pick("脸要被戳圆啦！","哼，转过去了！","不许捏脸啦！"),1.92);
                     break;
                 case Act.Leap:Say(Settings.Claude?"呀，吓了一跳！":Pick("呀！尾巴好痒！","哇，吓我一跳！"),1.54);break;
-                case Act.Hug:Say(Settings.Claude?Pick("一起看会儿书吧。","这一页很有意思。"):Settings.Cat?Pick("咔嚓！小鱼干真香～","喵呜，再来一条！"):Pick("小鲸鱼也想抱抱。","分你一半温暖～"),2.1);break;
+                case Act.Hug:Say(Settings.Dragon?Pick("嘘，龙蛋在发光。","龙蛋暖乎乎的～"):Settings.Claude?Pick("一起看会儿书吧。","这一页很有意思。"):Settings.Cat?Pick("咔嚓！小鱼干真香～","喵呜，再来一条！"):Pick("小鲸鱼也想抱抱。","分你一半温暖～"),2.1);break;
                 case Act.Dance:Say("一起跳支舞吧！",1.64);break;
                 case Act.Sleep:Say("晚安，点我就能醒。",2.62);break;
                 case Act.Wake:Say("睡饱啦～",1.9);break;
-                case Act.Walk:Say(Settings.Claude?"去窗边走走吧。":Settings.Cat?"出去溜达一下喵～":"去吹吹海风～",1.8);break;
+                case Act.Walk:Say(Settings.Dragon?"扇扇翅膀，出发！":Settings.Claude?"去窗边走走吧。":Settings.Cat?"出去溜达一下喵～":"去吹吹海风～",1.8);break;
                 case Act.Drag:Say("起飞了！",1.2);break;
                 case Act.Bow:Say(Settings.Claude?Pick("茶泡好了，歇一会儿吧。","这杯茶真香。"):"辛苦啦！",1.66);break;
                 case Act.Rice:Say(Pick("开饭啦！","白米饭，香喷喷～"),1.38);break;
+                case Act.Drool:Say(Pick("好香啊……","吸溜……什么好吃的？"),1.85);break;
             }
         }
         void Walk() {
             var b=Here();
             double left=Left-b.Left,right=b.Right-Width-Left;
             int dir=left<100?1:right<100?-1:rng.Next(2)==0?-1:1;
+            if(Settings.Dragon&&left<100&&right<100)dir=right>=left?1:-1;
             double distance=Math.Min(dir==1?right:left,(350+340*rng.NextDouble())*Unit);
             if(distance<22){Begin(Act.Twirl);return;}
-            speed=dir*222*Unit;
+            speed=dir*(Settings.Dragon?DragonFlight.CruiseSpeed:222)*Unit;
             walkDistance=distance/Math.Abs(speed);
-            walkTime=walkDistance+Math.Min(.36,walkDistance*.78);
+            walkTime=Settings.Dragon?DragonFlight.Duration(walkDistance):walkDistance+Math.Min(.36,walkDistance*.78);
             walkStart=Left;travel=stride=0;
             Begin(Act.Walk);
             nextWalk=Now+walkTime+25+rng.NextDouble()*35;
@@ -312,8 +318,7 @@ namespace Nami {
             if(action!=Act.Idle||IsMouseOver||AutoPaused(now))return;
             if(Settings.Wander&&now>=nextWalk){Walk();return;}
             if(Settings.Motion&&now>=nextAuto) {
-                var options=new Act[]{Act.Peek,Act.Sway,MealOrBow,Act.Hug,Act.Sway,Act.Nap,Act.Twirl,Act.Greet};
-                Begin(options[rng.Next(options.Length)]);
+                Begin(PickAutomatic(false,rng));
                 Scene.Line="";
             }
         }
@@ -339,8 +344,12 @@ namespace Nami {
             if(StoneHeld)return;
             bool holdingNap=panel!=null&&action==Act.Nap&&sleepPause>=0;
             double elapsed=(holdingNap?sleepPause:now)-Start;
+            var flight=new DragonFlight();
             if(action==Act.Walk) {
-                WalkAt(elapsed);
+                if(Settings.Dragon) {
+                    flight=DragonFlight.Sample(elapsed,walkDistance);
+                    Left=walkStart+speed*flight.Travel;
+                } else WalkAt(elapsed);
                 if(elapsed>=walkTime){Constrain(Here());Store();Begin(Act.Idle);}
             } else if(elapsed>=Motion.Duration(action,Settings.Claude)) Begin(Act.Idle);
             Automatic(now);elapsed=Math.Max(0,(holdingNap?sleepPause:now)-Start);
@@ -378,7 +387,11 @@ namespace Nami {
             double lids=Settings.Motion?Motion.Blink(now-blinkStart):0;
             Pose sampled=Motion.Sample(action,elapsed,lids,speed,swing);
             if(action==Act.ReleaseSeal)sampled.SealOffset=sealOffset;
-            if(action==Act.Walk){sampled.Travel=travel;sampled.Stride=stride;}
+            if(action==Act.ReleaseBaby||action==Act.ReleaseDrool)sampled.HoldAge=holdAge;
+            if(action==Act.Walk){
+                if(Settings.Dragon)sampled.Flight=flight;
+                else {sampled.Travel=travel;sampled.Stride=stride;}
+            }
             if(Scene.Line.Length>0&&!Sleeping)
                 sampled.Voice=Scene.OpacityLine*Motion.Gate(now-said,.02,.12,Math.Min(1.3,visibleFor*.6),Math.Min(1.67,visibleFor*.9));
             Scene.Current=sampled;
@@ -393,6 +406,7 @@ namespace Nami {
             LeaveRest();
             if(action==Act.Walk){Begin(Act.Idle);Store();}
             origin=new Pt(Left,Top);down=Pointer();pressedAt=e.GetPosition(Scene);
+            if(Settings.Dragon&&Scene.Current.Action==Act.Walk)pressedAt.Y-=Scene.Skeleton.Y*Unit;
             pressed=true;twice=e.ClickCount%2==0;
             Mouse.Capture(Scene,CaptureMode.Element);e.Handled=true;
         }
@@ -430,6 +444,12 @@ namespace Nami {
             if(y>=455)return Act.Dance;
             return x>100?Act.Bow:Act.Hug;
         }
+        internal static Act DragonTouch(double x,double y) {
+            if(x>126&&y>=354)return Act.Leap;
+            if(y<=166)return Act.Pat;
+            if(y<255)return Act.Poke;
+            return y>=454?Act.Dance:Act.Hug;
+        }
         void FinishDrag(bool cancel) {
             RecordInteraction();
             pressed=false;
@@ -442,7 +462,7 @@ namespace Nami {
                 else if(twice)Begin(Act.Dance);
                 else {
                     double x=pressedAt.X/Unit-Stage.W*.5,y=pressedAt.Y/Unit-(Stage.Ground-499);
-                    Begin(Settings.Claude?ClaudeTouch(x,y):Settings.Cat?CatTouch(x,y):Touch(x,y));
+                    Begin(Settings.Dragon?DragonTouch(x,y):Settings.Claude?ClaudeTouch(x,y):Settings.Cat?CatTouch(x,y):Touch(x,y));
                 }
             }
             wakeTap=false;

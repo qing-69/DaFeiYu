@@ -35,10 +35,11 @@ namespace Nami
     internal sealed partial class Pet
     {
         readonly Func<uint?> readIdle;
-        double nextIdleCheck,sealOffset;
+        double nextIdleCheck,sealOffset,holdAge;
         double automaticAfter;
         bool wakeTap;
-        bool Resting {get{return action==Act.RestHug||action==Act.RestSleep||action==Act.RestSeal;}}
+        bool Resting {get{return action==Act.RestHug||action==Act.RestSleep||action==Act.RestSeal||
+            action==Act.RestBaby||action==Act.RestDrool;}}
         bool StoneHeld {get{return action==Act.RestSeal&&Scene.Current.Action==Act.RestSeal&&Scene.Current.Phase>=SealTiming.Frozen;}}
 
         // Only a pet interaction moves this deadline. Finishing an animation
@@ -51,6 +52,21 @@ namespace Nami
         bool AutoPaused(double now)
         {
             return pressed||dragging||panel!=null||now<automaticAfter;
+        }
+
+        // One independent 1-in-5 roll per eligible action or absence.
+        // The other four outcomes preserve the ordinary pool's relative weights.
+        Act PickAutomatic(bool standby,Random source)
+        {
+            if(Settings.Dragon&&source.Next(5)==0)return standby?Act.RestBaby:Act.Baby;
+            if(standby) {
+                int choice=source.Next(Settings.Claude||Settings.Dragon?3:2);
+                if(choice==0)return Act.RestHug;
+                if(choice==1)return Act.RestSleep;
+                return Settings.Dragon?Act.RestDrool:Act.RestSeal;
+            }
+            var options=new[]{Act.Peek,Act.Sway,SignatureAction,Act.Hug,Act.Sway,Act.Nap,Act.Twirl,Act.Greet};
+            return options[source.Next(options.Length)];
         }
 
         void CheckActivity(double now)
@@ -69,8 +85,7 @@ namespace Nami
                 return;
             }
             if(Resting||AutoPaused(now))return;
-            int choice=rng.Next(Settings.Claude?3:2);
-            EnterRest(choice==0?Act.RestHug:choice==1?Act.RestSleep:Act.RestSeal);
+            EnterRest(PickAutomatic(true,rng));
         }
 
         void EnterRest(Act pose)
@@ -81,9 +96,12 @@ namespace Nami
             double t=Now-Start;
             bool holding=pose==Act.RestHug&&action==Act.Hug&&t>.75&&t<5.36;
             bool asleep=pose==Act.RestSleep&&action==Act.Nap&&t>1.9&&t<13.35;
+            bool continuing=(pose==Act.RestBaby&&action==Act.Baby&&t<5.68)||
+                (pose==Act.RestDrool&&action==Act.Drool&&t<3.58);
             if(action==Act.Walk){Constrain(Here());Store();}
             Begin(pose);
             if(holding||asleep)Start-=3;
+            if(continuing)Start-=t;
             Scene.Line="";
             Scene.OpacityLine=0;
             hoverStart=0;
@@ -99,8 +117,11 @@ namespace Nami
             // instead of finishing a lie-down just to make her stand again.
             Act exit;
             if(action==Act.RestSeal)exit=age>=SealTiming.Rise?Act.ReleaseSeal:Act.Idle;
+            else if(action==Act.RestDrool)exit=age>=.50?Act.ReleaseDrool:Act.Idle;
+            else if(action==Act.RestBaby)exit=age>=.62?Act.ReleaseBaby:Act.Idle;
             else if(action==Act.RestSleep)exit=age>=1.52?Act.Wake:Act.Idle;
             else exit=age>=.62?Act.ReleaseHug:Act.Idle;
+            holdAge=age;
             Begin(exit);
             if(exit==Act.ReleaseSeal) {
                 sealOffset=SealTiming.ReleaseOffset(age);

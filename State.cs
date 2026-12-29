@@ -6,7 +6,7 @@ using System.Xml;
 
 namespace Nami
 {
-    internal enum CharacterId { Fish, Cat, Claude }
+    internal enum CharacterId { Fish, Cat, Claude, Dragon }
 
     internal sealed class State
     {
@@ -23,13 +23,16 @@ namespace Nami
             set { Character = value ? CharacterId.Cat : CharacterId.Fish; }
         }
         public bool Claude { get { return Character == CharacterId.Claude; } }
-        string fishName = DefaultName, catName = DefaultCatName, claudeName = DefaultClaudeName;
+        public bool Dragon { get { return Character == CharacterId.Dragon; } }
+        string fishName = DefaultName, catName = DefaultCatName;
+        string claudeName = DefaultClaudeName, dragonName = DefaultDragonName;
         public string PetName
         {
-            get { return Claude ? claudeName : Cat ? catName : fishName; }
+            get { return Dragon ? dragonName : Claude ? claudeName : Cat ? catName : fishName; }
             set
             {
-                if (Claude) claudeName = NameOrDefault(value, DefaultClaudeName);
+                if (Dragon) dragonName = NameOrDefault(value, DefaultDragonName);
+                else if (Claude) claudeName = NameOrDefault(value, DefaultClaudeName);
                 else if (Cat) catName = NameOrDefault(value, DefaultCatName);
                 else fishName = NameOrDefault(value, DefaultName);
             }
@@ -38,6 +41,7 @@ namespace Nami
         internal const string DefaultName = "大肥鱼";
         internal const string DefaultCatName = "哈基米";
         internal const string DefaultClaudeName = "克劳德";
+        internal const string DefaultDragonName = "鸡屁股";
         const string FileName = "settings.xml";
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
@@ -113,11 +117,13 @@ namespace Nami
                 s.fishName = NameOrDefault(e.GetAttribute("name"), DefaultName);
                 s.catName = NameOrDefault(e.GetAttribute("catName"), DefaultCatName);
                 s.claudeName = NameOrDefault(e.GetAttribute("claudeName"), DefaultClaudeName);
+                s.dragonName = NameOrDefault(e.GetAttribute("dragonName"), DefaultDragonName);
                 switch (e.GetAttribute("character").ToLowerInvariant())
                 {
                     case "fish": s.Character = CharacterId.Fish; break;
                     case "cat": s.Character = CharacterId.Cat; break;
                     case "claude": s.Character = CharacterId.Claude; break;
+                    case "dragon": s.Character = CharacterId.Dragon; break;
                     // v2.2 used "cat". Earlier settings open as the cat on upgrade.
                     default: s.Cat = Flag(e, "cat", true); break;
                 }
@@ -159,6 +165,7 @@ namespace Nami
                         w.WriteAttributeString("name", fishName);
                         w.WriteAttributeString("catName", catName);
                         w.WriteAttributeString("claudeName", claudeName);
+                        w.WriteAttributeString("dragonName", dragonName);
                         w.WriteAttributeString("character", Character.ToString().ToLowerInvariant());
                         w.WriteAttributeString("cat", XmlConvert.ToString(Cat));
                         w.WriteAttributeString("pinned", XmlConvert.ToString(Pinned));
